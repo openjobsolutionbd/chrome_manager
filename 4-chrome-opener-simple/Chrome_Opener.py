@@ -23,7 +23,7 @@ except ImportError:
     input("\nPress Enter to exit...")
     raise SystemExit(1)
 
-TOOLKIT_VERSION = "1.0.0"
+TOOLKIT_VERSION = "1.0.1"
 
 # ---------------------------------------------------------------------------
 # Section 4 ("simple", NO MEMORY): ONE profile at a time, ONE pass over all profiles, then stop.
@@ -48,6 +48,9 @@ PROFILE_MAX_SECONDS = 5 * 60   # time cap per profile (open + load + all chats);
 CHAT_SCAN_ATTEMPTS = 2         # chat scan tries per profile visit (chats not opened yet are tried again)
 REPORT_FILE_NAME = "report.txt"
 CHAT_ACTION_MISSING_LIMIT = 2     # message text but no button this many times (within one run) -> treat as a normal chat
+CHAT_PLACEHOLDER_TITLES = {"loading", "loading...", "loading\u2026"}  # a list row with only this name is Claude's placeholder, not a real chat
+CHAT_PLACEHOLDER_WAIT_TRIES = 3   # re-read the list this many times for a placeholder row to turn into a real title
+CHAT_PLACEHOLDER_WAIT_SECONDS = 2  # pause between those re-reads (about 6s in total, once per scan)
 USER_IDLE_RESUME_SECONDS = 3   # you touch mouse/keyboard -> script pauses; resumes after this many quiet seconds
 
 # Usage-limit phrases. "usage ran out" was REMOVED in v2.0.0: the old paused-chat banner
@@ -1034,9 +1037,11 @@ def _main_pane_left(root_rect, walked):
     return None if best is None else best - 24
 
 
-def _chat_entry_controls(hwnd, root=None, walked=None):
+def _chat_entry_controls(hwnd, root=None, walked=None, placeholders_out=None):
     """Return actionable chat rows only; ignore filters, menus and page chrome.
-    Pass root/walked from an existing snapshot to avoid walking the window again."""
+    Pass root/walked from an existing snapshot to avoid walking the window again.
+    A row named only "Loading" is a placeholder, never a chat: it is skipped, and its
+    name is appended to placeholders_out (if given) so the caller can wait for it."""
     if root is None or walked is None:
         root, walked = _walk_window(hwnd)
     root_rect = _control_rect(root) if root is not None else None
@@ -1076,6 +1081,10 @@ def _chat_entry_controls(hwnd, root=None, walked=None):
         name = _control_name(control)
         normalized = " ".join(name.casefold().split())
         if not name or normalized in ignore or len(name) > 180:
+            continue
+        if normalized in CHAT_PLACEHOLDER_TITLES:
+            if placeholders_out is not None:
+                placeholders_out.append(name)
             continue
         if normalized.startswith("more options for "):
             continue
@@ -1261,6 +1270,7 @@ def scan_chats_for_profile(profile, hwnd, info):
     using_existing_list = False
     original_tab_caption = ""
     blocking_dialog_seen = False
+    placeholder_gave_up = False   # a "Loading" row never turned into a real title in this scan
     try:
         _focus_window(hwnd)
         time.sleep(0.1)
@@ -1319,7 +1329,21 @@ def scan_chats_for_profile(profile, hwnd, info):
                 if not _return_to_chat_list(hwnd):
                     log(f"[{profile}] chat scan stopped: could not get back to the chat list.")
                     return result
-            entries = _chat_entry_controls(hwnd)
+            placeholders = []
+            entries = _chat_entry_controls(hwnd, placeholders_out=placeholders)
+            if placeholders and not placeholder_gave_up:
+                # A row named only "Loading" is not a chat yet: give the list a few seconds to settle.
+                for _try in range(CHAT_PLACEHOLDER_WAIT_TRIES):
+                    time.sleep(CHAT_PLACEHOLDER_WAIT_SECONDS)
+                    placeholders = []
+                    entries = _chat_entry_controls(hwnd, placeholders_out=placeholders)
+                    if not placeholders:
+                        break
+            if placeholders and not placeholder_gave_up:
+                placeholder_gave_up = True
+                log(f"[{profile}] chat list still shows a placeholder row '{placeholders[0]}'; it is skipped and not counted as inspected.")
+            if placeholder_gave_up:
+                failed_titles.add("(placeholder row)")  # keeps the scan from being reported as complete
             pending = [
                 (title, control) for title, control in entries
                 if title not in seen_titles and title not in failed_titles
