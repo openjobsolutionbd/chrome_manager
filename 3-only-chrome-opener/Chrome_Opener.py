@@ -23,7 +23,7 @@ except ImportError:
     input("\nPress Enter to exit...")
     raise SystemExit(1)
 
-TOOLKIT_VERSION = "1.1.0"      # keep equal to the version in README.md / CHANGELOG.md / root README table
+TOOLKIT_VERSION = "1.2.0"      # keep equal to the version in README.md / CHANGELOG.md / root README table
 MAX_PROFILES = 35
 # Batches (owner's rule): open BATCH_SIZE profiles first. Only when ALL of them are
 # finished (every window closed, normally because its limit was reached) the next
@@ -37,13 +37,18 @@ TARGET_URL = "https://claude.ai/new"
 # "free messages return" catches "Your free messages return at <time>" --
 # the time changes every time, so we only match the fixed part of the text.
 # Matching is case-sensitive (see text_has_limit_phrase).
-TARGET_PHRASES = [
+TARGET_PHRASES = [          # STRONG: enough on their own
     "Upgrade to keep chatting",
-    "out of free",
+    "out of free messages",
     "free messages return",   # "Your free messages return at <time>"
     "your usage limit resets", # "Your usage limit resets at <time>"
-    # Extra wordings, so a changed message still gets caught. All of them are
-    # specific enough not to appear on a healthy page. Add more here if needed.
+]
+# WEAK: generic wordings that can also appear in harmless text (for example a chat
+# title in the sidebar such as "Fix message limit error"). They only count when a
+# reset/"until <time>"/"try again" expression follows within the next few controls
+# (LIMIT_CONFIRM_RE). Add new wordings here, not above.
+WEAK_PHRASES = [
+    "out of free",
     "hit your limit",
     "reached your limit",
     "reached your usage limit",
@@ -51,6 +56,7 @@ TARGET_PHRASES = [
     "out of messages",
     "message limit",
 ]
+LIMIT_CONFIRM_RE = re.compile(r'\b(?:resets?|returns?)\s+(?:at|in)\b|\buntil\s+\d|\btry again\b', re.IGNORECASE)
 
 # Chrome switches added to every launch. They only take effect when this script
 # starts Chrome itself (Chrome ignores switches when it is already running), so
@@ -77,6 +83,8 @@ READABILITY_CHECK = True       # set False to treat every successful scan as rea
 MIN_PAGE_NODES = 3             # named nodes needed under the page Document to call it readable
 UNREADABLE_FLAG_SECONDS = 10   # a window that was fine must stay unreadable this long before it is flagged
 UNREADABLE_WARN_MINUTES = 5    # re-log a warning this often while a window stays unreadable
+STUCK_UNREADABLE_MINUTES = 10  # a window unreadable this long is closed so it cannot hold back the next batch
+STUCK_UNREADABLE_SECONDS = STUCK_UNREADABLE_MINUTES * 60
 MAX_TREE_DEPTH = 30
 WM_CLOSE = 0x0010
 HWND_BOTTOM = 1
@@ -270,8 +278,7 @@ def record_launch_success(profile, info, new_hwnd, hit, state, readable=True):
         info["hwnd"] = new_hwnd
         info["reopen_at"] = None
         info["unverified_since"] = datetime.now()
-        log(f"[{profile}] opened, but its page could not be read -- NOT confirmed clear. "
-            f"Keeping it open and re-checking every cycle. {scan_diag()}")
+        log(f"[{profile}] opened -- limit status not checked yet; the first page scan comes next.")
     save_state(state)
 
 def load_state(plist):
@@ -526,6 +533,11 @@ def text_has_limit_phrase(text):
     normalized = text.casefold()
     return any(phrase.casefold() in normalized for phrase in TARGET_PHRASES)
 
+def text_has_weak_phrase(text):
+    """Generic wording that only counts together with a reset/time expression."""
+    normalized = text.casefold()
+    return any(phrase.casefold() in normalized for phrase in WEAK_PHRASES)
+
 def find_phrase(texts, phrases):
     if not texts:
         return None
@@ -572,6 +584,7 @@ def scan_window(hwnd):
     global _last_scan_info
     names = []
     hit_index = None
+    weak_index = None
     page_nodes = 0
     doc_seen = False
     doc_depth = None  # depth of the page's Document node while we are inside it
@@ -596,13 +609,19 @@ def scan_window(hwnd):
             if hit_index is None:
                 if text_has_limit_phrase(name):
                     hit_index = len(names) - 1
+                elif weak_index is None and text_has_weak_phrase(name):
+                    weak_index = len(names) - 1
             elif len(names) - hit_index > EXTRA_NODES_AFTER_HIT:
                 break
     except Exception:
         return None, None, False
     _last_scan_info = (len(names), doc_seen, page_nodes)
+    if hit_index is None and weak_index is not None:
+        tail = " ".join(names[weak_index:weak_index + 1 + EXTRA_NODES_AFTER_HIT])
+        if LIMIT_CONFIRM_RE.search(tail):
+            hit_index = weak_index
     if hit_index is not None:
-        return " ".join(names[hit_index:]), None, True
+        return " ".join(names[hit_index:hit_index + 1 + EXTRA_NODES_AFTER_HIT]), None, True
     readable = (page_nodes >= MIN_PAGE_NODES) if READABILITY_CHECK else True
     return None, tuple(names), readable
 
@@ -752,7 +771,8 @@ def launch_profile(profile, index, restore_focus_to=None):
 def handle_limit_hit(profile, info, hwnd, hit_text):
     """Closes a window that shows the limit message and schedules its reopen."""
     reset_at, reason = compute_reopen_time(hit_text)
-    log(f'[{profile}] limit message found -> closing. Will reopen at {reset_at:%Y-%m-%d %H:%M} ({reason}).')
+    snippet = " ".join(hit_text.split())[:100]
+    log(f'[{profile}] limit message found -> closing. Will reopen at {reset_at:%Y-%m-%d %H:%M} ({reason}). Matched text: "{snippet}"')
     if close_window(hwnd):
         info["hwnd"] = None
         info["reopen_at"] = reset_at
@@ -832,6 +852,20 @@ def watch_open_windows(state):
                     f"-- limit status unknown, please check this window manually. {scan_diag()}")
 
             stuck_for = (t - info["unread_start"]).total_seconds()
+            if stuck_for >= STUCK_UNREADABLE_SECONDS:
+                log(f"[{profile}] page unreadable for {STUCK_UNREADABLE_MINUTES}+ min -- closing it so the next "
+                    f"batch is not held up; it will be tried again in the next batch. {scan_diag()}")
+                if close_window(hwnd):
+                    info["hwnd"] = None
+                    info["reopen_at"] = None
+                    info["unverified_since"] = None
+                    info["unreadable_first"] = None
+                    info["unread_start"] = None
+                    info["last_nudge"] = None
+                    save_state(state)
+                else:
+                    log(f"[{profile}] could not close the stuck window -- will try again on the next scan.")
+                continue
             last_nudge = info.get("last_nudge")
             if (stuck_for >= UNREADABLE_NUDGE_SECONDS and
                     (last_nudge is None or (t - last_nudge).total_seconds() >= NUDGE_REPEAT_SECONDS)):
@@ -848,6 +882,7 @@ def watch_open_windows(state):
 def due_profiles(state, plist, running_profiles, now):
     """Profiles that are closed, past their reopen/backoff time, and not already running."""
     due = []
+    running = None
     for idx, profile in enumerate(plist):
         info = state[profile]
         if info["hwnd"] is not None:
@@ -856,7 +891,12 @@ def due_profiles(state, plist, running_profiles, now):
             continue  # still waiting for the reset time
         if info["backoff_until"] is not None and now < info["backoff_until"]:
             continue  # this profile has been failing -- waiting out its backoff
-        if profile in running_profiles:
+        if callable(running_profiles):
+            if running is None:
+                running = running_profiles()  # process list is read only when a profile could really be opened
+        else:
+            running = running_profiles
+        if profile in running:
             continue  # already open outside our tracking -- leave it alone
         due.append((profile, idx))
     return due
@@ -867,15 +907,22 @@ def launch_batch(batch, state):
     (each new window is still matched to its profile right after its own launch).
     Returns the list of (profile, idx) that failed to open."""
     failed = []
-    keep_focus_on = user32.GetForegroundWindow()  # new windows open behind it, focus stays put
+    launched = set()      # windows this batch opened (never treated as "the window the owner is using")
+    user_window = None
     log(f"Opening a batch of {len(batch)} profile(s): " + ", ".join(p for p, _ in batch))
     for profile, idx in batch:
         info = state[profile]
-        new_hwnd, hit, readable = launch_profile(profile, idx, restore_focus_to=keep_focus_on)
+        # Read the owner's current window before EVERY launch, so a window the owner
+        # switched to in the middle of the batch is respected (new windows open behind it).
+        fg = user32.GetForegroundWindow()
+        if fg is not None and fg not in launched:
+            user_window = fg
+        new_hwnd, hit, readable = launch_profile(profile, idx, restore_focus_to=user_window)
         if new_hwnd is None:
             record_launch_failure(profile, info)
             failed.append((profile, idx))
         else:
+            launched.add(new_hwnd)
             record_launch_success(profile, info, new_hwnd, hit, state, readable)
         time.sleep(BATCH_LAUNCH_GAP_SECONDS)
     return failed
@@ -928,7 +975,7 @@ try:
                 batch_active = False
                 log(f"Batch {batch_number} finished: all its windows are closed.")
             now = datetime.now()
-            due = due_profiles(state, plist, running_profile_names(), now)
+            due = due_profiles(state, plist, running_profile_names, now)
             if due and resources_safe_for_launch():
                 batch_number += 1
                 batch_active = True
