@@ -23,7 +23,7 @@ except ImportError:
     input("\nPress Enter to exit...")
     raise SystemExit(1)
 
-TOOLKIT_VERSION = "1.0.1"
+TOOLKIT_VERSION = "1.0.2"
 
 # ---------------------------------------------------------------------------
 # Section 4 ("simple", NO MEMORY): ONE profile at a time, ONE pass over all profiles, then stop.
@@ -71,6 +71,7 @@ MAX_TREE_DEPTH = 30
 HWND_BOTTOM = 1
 SWP_NOMOVE = 0x0002
 SWP_NOSIZE = 0x0001
+SW_MAXIMIZE = 3
 GWL_EXSTYLE = -20
 WS_EX_LAYERED = 0x00080000
 LWA_ALPHA = 0x2
@@ -112,6 +113,10 @@ user32.GetWindowLongW.argtypes = [ctypes.c_void_p, ctypes.c_int]
 user32.GetWindowLongW.restype = ctypes.c_long
 user32.SetWindowLongW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_long]
 user32.SetWindowLongW.restype = ctypes.c_long
+user32.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+user32.ShowWindow.restype = ctypes.c_bool
+user32.IsZoomed.argtypes = [ctypes.c_void_p]
+user32.IsZoomed.restype = ctypes.c_bool
 user32.SetLayeredWindowAttributes.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_ubyte, ctypes.c_uint]
 user32.SetLayeredWindowAttributes.restype = ctypes.c_bool
 user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
@@ -293,6 +298,16 @@ def wait_for_user_idle():
         log(f"Resumed after pausing {time.time() - started:.0f}s.")
         return True
     return False
+
+
+def maximize_window(hwnd):
+    """Make this Chrome window full-size. A small window hides Claude's sidebar and wraps the text,
+    which can make the script miss buttons. Safe to call on an already maximized window."""
+    try:
+        if user32.IsWindow(hwnd) and not user32.IsZoomed(hwnd):
+            user32.ShowWindow(hwnd, SW_MAXIMIZE)
+    except Exception as exc:
+        log(f"Could not maximize a window: {exc}")
 
 
 def _focus_window(hwnd):
@@ -617,6 +632,8 @@ def launch_profile(profile, index, restore_focus_to=None):
     hiding = restore_focus_to is not None and user32.IsWindow(restore_focus_to)
     if hiding:
         set_window_opacity(hwnd, 0)
+    maximize_window(hwnd)  # while still invisible, so nothing flashes on the owner's screen
+    if hiding:
         user32.SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE)
         user32.SetForegroundWindow(restore_focus_to)
     if hiding and user32.IsWindow(hwnd):
@@ -1516,6 +1533,8 @@ def _visit_profile(profile, idx, info):
     # 1) Open the profile (one window, fully, before anything else happens).
     if hwnd is not None:
         log(f"[{profile}] using its already-open window.")
+        wait_for_user_idle()  # maximizing activates the window: never while the owner is typing
+        maximize_window(hwnd)
     else:
         for attempt in range(1, LAUNCH_ATTEMPTS + 1):
             wait_until_calm(RESOURCE_WAIT_MAX_SECONDS)

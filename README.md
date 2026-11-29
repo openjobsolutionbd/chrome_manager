@@ -10,9 +10,9 @@
 | ১ | `1-claude-limit-closer-with-extention/` | এক্সটেনশন 1.5 · launcher.py 1.2.1 | [`CHANGELOG.md`](1-claude-limit-closer-with-extention/CHANGELOG.md) |
 | ২ | `2-chrome-opener-with-py/` | Chrome Opener 2.1.0 | [`CHANGELOG.md`](2-chrome-opener-with-py/CHANGELOG.md) |
 | ৩ | `3-only-chrome-opener/` | Only Chrome Opener 1.1.0 | [`CHANGELOG.md`](3-only-chrome-opener/CHANGELOG.md) |
-| ৪ | `4-chrome-opener-simple/` | Chrome Opener সিম্পল 1.0.1 | [`CHANGELOG.md`](4-chrome-opener-simple/CHANGELOG.md) |
+| ৪ | `4-chrome-opener-simple/` | Chrome Opener সিম্পল 1.0.2 | [`CHANGELOG.md`](4-chrome-opener-simple/CHANGELOG.md) |
 
-প্রতিটি ভার্সনের জন্য GitHub-এ একটা ট্যাগ থাকে: `claude-limit-closer-v1.5`, `chrome-opener-v2.1.0`, `only-chrome-opener-v1.1.0`, `chrome-opener-simple-v1.0.1`।
+প্রতিটি ভার্সনের জন্য GitHub-এ একটা ট্যাগ থাকে: `claude-limit-closer-v1.5`, `chrome-opener-v2.1.0`, `only-chrome-opener-v1.1.0`, `chrome-opener-simple-v1.0.2`।
 
 ## ফোল্ডার সাজানো
 ```
