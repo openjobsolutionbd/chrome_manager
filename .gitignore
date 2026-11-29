@@ -6,4 +6,6 @@ __pycache__/
 activity_log.txt
 profile_state.json
 report.txt
+diagnostics.txt
+ui_snapshot.txt
 launcher.log

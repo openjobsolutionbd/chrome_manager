@@ -8,9 +8,9 @@
 | সেকশন | ফোল্ডার | ভার্সন | পরিবর্তনের ইতিহাস |
 |---|---|---|---|
 | ১ | `1-claude-limit-closer-with-extention/` | এক্সটেনশন 1.5 · launcher.py 1.2.1 | [`CHANGELOG.md`](1-claude-limit-closer-with-extention/CHANGELOG.md) |
-| ২ | `2-chrome-opener-with-py/` | Chrome Opener 2.1.0 | [`CHANGELOG.md`](2-chrome-opener-with-py/CHANGELOG.md) |
+| ২ | `2-chrome-opener-with-py/` | Chrome Opener 2.2.0 | [`CHANGELOG.md`](2-chrome-opener-with-py/CHANGELOG.md) |
 
-প্রতিটি ভার্সনের জন্য GitHub-এ একটা ট্যাগ থাকে: `claude-limit-closer-v1.5`, `chrome-opener-v2.1.0`।
+প্রতিটি ভার্সনের জন্য GitHub-এ একটা ট্যাগ থাকে: `claude-limit-closer-v1.5`, `chrome-opener-v2.2.0`।
 
 ## ফোল্ডার সাজানো
 ```

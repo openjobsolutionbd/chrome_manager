@@ -1,10 +1,13 @@
+import atexit
 import ctypes
 import json
 import os
 import re
 import subprocess
 import sys
+import threading
 import time
+import traceback
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -24,7 +27,7 @@ except ImportError:
     input("\nPress Enter to exit...")
     raise SystemExit(1)
 
-TOOLKIT_VERSION = "2.1.0"
+TOOLKIT_VERSION = "2.2.0"
 
 # ---------------------------------------------------------------------------
 # v2.0.0 flow: ONE profile at a time, ONE pass over all profiles, then stop.
@@ -152,7 +155,7 @@ CHAT_PAGE_LOAD_SECONDS = 90
 CHAT_READY_FALLBACK_SECONDS = 8
 CHAT_LOAD_POLL_SECONDS = 0.3
 CHAT_STABLE_READS_REQUIRED = 2
-CHAT_ACTION_SETTLE_SECONDS = 0.5
+CHAT_ACTION_SETTLE_SECONDS = 3  # owner's decision 2026-11-28: wait 3 s after clicking Continue / Try again
 CHAT_ACTION_VERIFY_SECONDS = 8.0
 CHAT_ACTION_VERIFY_POLL_SECONDS = 0.2
 CHAT_SCAN_REVISION = 3
@@ -211,9 +214,340 @@ def prune_old_logs(force=False):
         pass
 
 
+# ---------- black-box recorder (v2.2.0) ----------
+# diagnostics.txt = ONE private file that shows what the tool was doing and when, so a
+# stop / hang / missed return can be explained afterwards. Every function below is
+# wrapped so that a problem inside the recorder can never stop the tool.
+
+DIAG_FILE = SCRIPT_DIR / "diagnostics.txt"
+SNAPSHOT_FILE = SCRIPT_DIR / "ui_snapshot.txt"
+DIAG_MAX_BYTES = 4_000_000          # older lines are dropped above this size
+HEARTBEAT_SECONDS = 30              # one "BEAT" line this often
+HEARTBEAT_GAP_NOTE_SECONDS = 90     # a longer silence between beats = PC slept or the tool was frozen
+STALL_DUMP_AFTER_SECONDS = 300      # same step this long -> write where the code is stuck
+STALL_DUMP_REPEAT_SECONDS = 900
+SNAPSHOTS_PER_VISIT = 3             # automatic page snapshots on failures, per profile visit
+SNAPSHOT_MAX_CONTROLS = 400
+_SECRET_RE = re.compile(
+    r"(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_\-]{20,}")
+_UUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+_diag_lock = threading.Lock()
+_diag_writes = 0
+_step = {"profile": "-", "step": "starting", "detail": "", "since": time.time(), "waiting": False}
+_session_end_reason = "unknown"
+_session_end_written = False
+_snapshots_this_visit = 0
+_heartbeat_started = False
+_console_handler_ref = None
+
+
+def _scrub_secrets(text):
+    """Tokens / keys must never reach a log file."""
+    try:
+        return _SECRET_RE.sub("<secret removed>", str(text))
+    except Exception:
+        return str(text)
+
+
+def _short(text, limit=60):
+    text = _scrub_secrets(text).replace("\r", " ").replace("\n", " ")
+    return text if len(text) <= limit else text[:limit] + "..."
+
+
+def _trim_diag():
+    try:
+        if DIAG_FILE.exists() and DIAG_FILE.stat().st_size > DIAG_MAX_BYTES:
+            data = DIAG_FILE.read_bytes()
+            keep = data[-(DIAG_MAX_BYTES // 2):]
+            cut = keep.find(b"\n")
+            keep = keep[cut + 1:] if cut >= 0 else keep
+            DIAG_FILE.write_bytes(b"[older lines removed to keep this file small]\n" + keep)
+    except Exception:
+        pass
+
+
+def _diag_raw(kind, message):
+    """One line in diagnostics.txt: [time] KIND message."""
+    global _diag_writes
+    try:
+        line = f"[{datetime.now():%Y-%m-%d %H:%M:%S}] {kind:<6} {_scrub_secrets(message)}\n"
+        with _diag_lock:
+            with open(DIAG_FILE, "a", encoding="utf-8") as f:
+                f.write(line)
+            _diag_writes += 1
+            if _diag_writes % 500 == 0:
+                _trim_diag()
+    except Exception:
+        pass
+
+
+def set_step(profile, step, detail="", waiting=False):
+    """Remember what the tool is doing right now (every heartbeat repeats it)."""
+    global _step
+    try:
+        now = time.time()
+        previous = _step
+        _step = {"profile": profile, "step": step, "detail": _short(detail, 80),
+                 "since": now, "waiting": waiting}
+        text = f"{profile} | {step}" + (f" ({_short(detail, 80)})" if detail else "")
+        _diag_raw("STEP", f"{text} | previous step '{previous['step']}' took {now - previous['since']:.0f}s")
+    except Exception:
+        pass
+
+
+def _step_pause(text):
+    """Used while the tool waits for you to stop moving the mouse; returns the step to restore."""
+    try:
+        previous = dict(_step)
+        set_step(previous["profile"], text, waiting=True)
+        return previous
+    except Exception:
+        return None
+
+
+def _step_resume(previous):
+    global _step
+    try:
+        if previous:
+            _step = previous
+            _diag_raw("STEP", f"{previous['profile']} | resumed: {previous['step']}")
+    except Exception:
+        pass
+
+
+def _session_locked():
+    """True = Windows lock screen is showing (the page cannot be read then); None = unknown."""
+    try:
+        user32.OpenInputDesktop.restype = ctypes.c_void_p
+        user32.OpenInputDesktop.argtypes = [ctypes.c_ulong, ctypes.c_bool, ctypes.c_ulong]
+        user32.CloseDesktop.argtypes = [ctypes.c_void_p]
+        handle = user32.OpenInputDesktop(0, False, 0x0100)  # DESKTOP_SWITCHDESKTOP
+        if not handle:
+            return True
+        user32.CloseDesktop(handle)
+        return False
+    except Exception:
+        return None
+
+
+def _power_timeouts():
+    """What Windows is set to do when idle (plugged in): sleep / screen off / hibernate."""
+    parts = []
+    for label, sub, setting in (("sleep after", "SUB_SLEEP", "STANDBYIDLE"),
+                                ("screen off after", "SUB_VIDEO", "VIDEOIDLE"),
+                                ("hibernate after", "SUB_SLEEP", "HIBERNATEIDLE")):
+        try:
+            res = subprocess.run(["powercfg", "/query", "SCHEME_CURRENT", sub, setting],
+                                 capture_output=True, text=True, timeout=8,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            values = re.findall(r"0x[0-9a-fA-F]{8}", res.stdout or "")
+            if len(values) >= 2:
+                seconds = int(values[-2], 16)  # second last = plugged in (AC), last = battery (DC)
+                parts.append(f"{label}: " + ("never" if seconds == 0 else f"{seconds // 60} min"))
+        except Exception:
+            pass
+    return "; ".join(parts) if parts else "unknown"
+
+
+def _heartbeat_loop():
+    last_wall = time.time()
+    dumped = {}
+    while True:
+        time.sleep(HEARTBEAT_SECONDS)
+        try:
+            now = time.time()
+            gap = now - last_wall
+            last_wall = now
+            if gap > HEARTBEAT_GAP_NOTE_SECONDS:
+                _diag_raw("GAP", f"no heartbeat for {gap / 60:.1f} min (expected every {HEARTBEAT_SECONDS}s): "
+                                 "the PC was asleep/hibernating, or the whole tool was frozen/suspended.")
+            step = dict(_step)
+            age = now - step["since"]
+            tick = _last_input_tick()
+            idle = ((kernel32.GetTickCount() - tick) & 0xFFFFFFFF) / 1000 if tick is not None else -1
+            locked = _session_locked()
+            lock_text = "unknown" if locked is None else ("YES" if locked else "no")
+            _diag_raw("BEAT", f"{step['profile']} | {step['step']}"
+                              + (f" ({step['detail']})" if step.get("detail") else "")
+                              + f" | in this step {age:.0f}s | cpu {psutil.cpu_percent(interval=None):.0f}% "
+                                f"ram {psutil.virtual_memory().percent:.0f}% | your last mouse/keyboard {idle:.0f}s ago "
+                                f"| lock screen: {lock_text}")
+            if not step.get("waiting") and age >= STALL_DUMP_AFTER_SECONDS:
+                key = step["since"]
+                if now - dumped.get(key, 0) >= STALL_DUMP_REPEAT_SECONDS:
+                    dumped = {key: now}
+                    frame = sys._current_frames().get(threading.main_thread().ident)
+                    stack = "".join(traceback.format_stack(frame)[-7:]) if frame else "(no stack available)"
+                    _diag_raw("STALL", f"{step['profile']} | '{step['step']}' has not changed for "
+                                       f"{age / 60:.0f} min. The tool's main thread is at:\n{stack.rstrip()}")
+        except Exception:
+            pass
+
+
+def _check_previous_run():
+    """Was the previous run ended cleanly? Writes a PREV line (and a log line) if not."""
+    try:
+        if not DIAG_FILE.exists():
+            return
+        lines = DIAG_FILE.read_text(encoding="utf-8", errors="replace").splitlines()[-6000:]
+        last_start = last_end = last_beat = None
+        for idx, line in enumerate(lines):
+            match = re.match(r"\[[^\]]+\] (\w+)\s+(.*)", line)
+            if not match:
+                continue
+            kind, text = match.group(1), match.group(2)
+            if kind == "SESS" and text.startswith("START"):
+                last_start = idx
+            elif kind == "SESS" and text.startswith("END"):
+                last_end = idx
+            elif kind == "BEAT":
+                last_beat = (line[1:20], " | ".join(text.split(" | ")[:2]))
+        if last_start is not None and (last_end is None or last_end < last_start):
+            beat = f"{last_beat[0]} while doing: {last_beat[1]}" if last_beat else "no heartbeat was written"
+            message = (f"PREVIOUS RUN DID NOT END CLEANLY. Last heartbeat: {beat}. Possible causes: the PC went to "
+                       "sleep or lost power, Windows restarted, the black window was killed, or the tool crashed.")
+            _diag_raw("PREV", message)
+            log(message)
+    except Exception:
+        pass
+
+
+def diag_session_start(profile_count):
+    """Call once at start: checks the last run, records the PC set-up, starts the heartbeat."""
+    global _heartbeat_started
+    try:
+        _trim_diag()
+        _check_previous_run()
+        locked = _session_locked()
+        _diag_raw("SESS", f"START v{TOOLKIT_VERSION} pid={os.getpid()} python={sys.version.split()[0]} "
+                          f"windows={sys.getwindowsversion().major}.{sys.getwindowsversion().build} "
+                          f"profiles={profile_count} args={' '.join(sys.argv[1:]) or '-'}")
+        _diag_raw("SETUP", f"power (plugged in): {_power_timeouts()} | lock screen right now: "
+                           f"{'unknown' if locked is None else ('YES' if locked else 'no')} "
+                           "(you start the tool at an unlocked screen, so this should say 'no')")
+        _install_console_handler()
+        atexit.register(diag_session_end)
+        if not _heartbeat_started:
+            _heartbeat_started = True
+            threading.Thread(target=_heartbeat_loop, name="heartbeat", daemon=True).start()
+    except Exception:
+        pass
+
+
+def diag_session_end(reason=None):
+    """Writes the END line once. Without it the next start knows the run did not end cleanly."""
+    global _session_end_reason, _session_end_written
+    try:
+        if reason:
+            _session_end_reason = reason
+        if _session_end_written:
+            return
+        _session_end_written = True
+        _diag_raw("SESS", f"END reason={_session_end_reason}")
+    except Exception:
+        pass
+
+
+def _install_console_handler():
+    """Records WHY the black window ended: closed with X, logoff, Windows shutdown."""
+    global _console_handler_ref
+    try:
+        handler_type = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_ulong)
+        names = {0: "Ctrl+C", 1: "Ctrl+Break", 2: "black window closed (X button)",
+                 5: "you logged off", 6: "Windows is shutting down"}
+
+        def handler(event):
+            try:
+                name = names.get(event, f"console event {event}")
+                if event in (2, 5, 6):
+                    diag_session_end(name)  # Windows ends the process right after this
+                else:
+                    _diag_raw("SESS", f"EVENT {name}")
+            except Exception:
+                pass
+            return False  # keep Windows' normal behaviour
+
+        _console_handler_ref = handler_type(handler)
+        kernel32.SetConsoleCtrlHandler.argtypes = [handler_type, ctypes.c_bool]
+        kernel32.SetConsoleCtrlHandler.restype = ctypes.c_bool
+        kernel32.SetConsoleCtrlHandler(_console_handler_ref, True)
+    except Exception:
+        pass
+
+
+def ui_snapshot(hwnd, label, force=False, out_file=None, max_controls=SNAPSHOT_MAX_CONTROLS):
+    """Writes the page's controls (type, name, class, position) so the tool's decisions can be checked.
+    Long texts (chat messages) are NOT written, only their length."""
+    global _snapshots_this_visit
+    try:
+        if not force:
+            if _snapshots_this_visit >= SNAPSHOTS_PER_VISIT:
+                return
+            _snapshots_this_visit += 1
+        _root, walked = _walk_window(hwnd)
+        lines = [f"UI SNAPSHOT: {label} | window title: {_short(_window_caption(hwnd), 80)} | "
+                 f"{len(walked)} controls (showing up to {max_controls})"]
+        for control, depth in walked[:max_controls]:
+            name = _control_name(control)
+            name_text = f"<long text, {len(name)} chars>" if len(name) > 100 else _short(name, 60)
+            class_name = automation_id = value = ""
+            try:
+                class_name = control.ClassName or ""
+            except Exception:
+                pass
+            try:
+                automation_id = control.AutomationId or ""
+            except Exception:
+                pass
+            if _control_type(control) == "HyperlinkControl":
+                try:
+                    value = _UUID_RE.sub("<id>", str(control.GetLegacyIAccessiblePattern().Value or ""))[:70]
+                except Exception:
+                    value = ""
+            lines.append(f"{'  ' * min(depth, 12)}{_control_type(control)} '{name_text}' class={class_name} "
+                         f"id={_short(automation_id, 30)} rect={_control_rect(control)}"
+                         + (f" link={value}" if value else ""))
+        text = _scrub_secrets("\n".join(lines))
+        if out_file is not None:
+            with open(out_file, "a", encoding="utf-8") as f:
+                f.write(f"\n[{datetime.now():%Y-%m-%d %H:%M:%S}] " + text + "\n")
+        else:
+            _diag_raw("SNAP", text)
+    except Exception as exc:
+        _diag_raw("SNAP", f"snapshot failed: {exc}")
+
+
+def snapshot_mode():
+    """py Chrome_Opener.py --snapshot : saves the controls of the Chrome window you put in front."""
+    print("UI SNAPSHOT MODE")
+    print("Open claude.ai/chats (or any chat) in Chrome. In 10 seconds the Chrome window that is IN FRONT is saved to ui_snapshot.txt.")
+    for left in range(10, 0, -1):
+        print(f"  {left}...")
+        time.sleep(1)
+    hwnd = user32.GetForegroundWindow()
+    if not hwnd or not is_target_window(hwnd):
+        print("The window in front is not this tool's Chrome. Nothing was saved.")
+    else:
+        ui_snapshot(hwnd, "manual snapshot", force=True, out_file=SNAPSHOT_FILE, max_controls=1500)
+        print(f"Saved to {SNAPSHOT_FILE.name} (private file: do not upload it anywhere except to Claude).")
+    input("\nPress Enter to close...")
+
+
+def _diag_visit_start(profile, info):
+    """Records how late a profile is visited compared with its promised return time."""
+    try:
+        due = _due_time(profile) if info.get("limit_detected") and info.get("reopen_at") else None
+        if due is not None:
+            late = (datetime.now() - due).total_seconds() / 60
+            _diag_raw("RETURN", f"{profile} was due back at {due:%m-%d %H:%M}; visit started {late:+.0f} min from that")
+    except Exception:
+        pass
+
+
 def log(message):
-    """Prints AND appends a timestamped line to activity_log.txt."""
+    """Prints AND appends a timestamped line to activity_log.txt (and mirrors it into diagnostics.txt)."""
     prune_old_logs()
+    message = _scrub_secrets(message)
     line = f"[{datetime.now():%Y-%m-%d %H:%M:%S}] {message}"
     print(line)
     try:
@@ -221,6 +555,7 @@ def log(message):
             f.write(line + "\n")
     except Exception:
         pass
+    _diag_raw("LOG", message)
 
 
 def acquire_single_instance():
@@ -287,6 +622,7 @@ def wait_for_user_idle():
     """Block while the user is moving the mouse / typing. Returns True if it had to wait."""
     global _own_input_tick
     started = None
+    saved_step = None
     while True:
         last = _last_input_tick()
         if last is None or last == _own_input_tick:
@@ -297,10 +633,12 @@ def wait_for_user_idle():
             break
         if started is None:
             started = time.time()
+            saved_step = _step_pause("paused: you are using the mouse/keyboard")
             log("Mouse/keyboard in use: paused until you stop for "
                 f"{USER_IDLE_RESUME_SECONDS}s.")
         time.sleep(0.25)
     if started is not None:
+        _step_resume(saved_step)
         log(f"Resumed after pausing {time.time() - started:.0f}s.")
         return True
     return False
@@ -337,6 +675,8 @@ def record_limit(profile, info, hit_text):
     reset_at, reason = compute_reopen_time(hit_text)
     info["limit_detected"] = True
     info["reopen_at"] = reset_at
+    set_step(profile, "limit found: closing its window")
+    _diag_raw("LIMIT", f"{profile} limit found; promised back at {reset_at:%m-%d %H:%M} ({reason})")
     log(f"[{profile}] limit message found. Reset time {reset_at:%Y-%m-%d %H:%M} ({reason}); closing its Chrome window.")
     close_profile_window(profile, info)
     save_state(state)
@@ -1395,6 +1735,7 @@ def scan_chats_for_profile(profile, hwnd, info):
     using_existing_list = False
     original_tab_caption = ""
     blocking_dialog_seen = False
+    set_step(profile, "chat scan: opening the chat list")
     try:
         _focus_window(hwnd)
         time.sleep(0.1)
@@ -1431,6 +1772,7 @@ def scan_chats_for_profile(profile, hwnd, info):
                 log(f"[{profile}] chat scan paused: could not open the chat list in the main tab.")
                 return result
         chat_list_diag = {}
+        set_step(profile, "chat scan: waiting for the chat list to load")
         if not _wait_for_chat_list(hwnd, timeout=CHAT_LIST_LOAD_TIMEOUT_SECONDS,
                                    diagnostic_out=chat_list_diag):
             _root, current_walked = _walk_window(hwnd)
@@ -1442,6 +1784,7 @@ def scan_chats_for_profile(profile, hwnd, info):
                 log(f"[{profile}] chat scan deferred: Claude's usage dialog is open.")
             else:
                 log(f"[{profile}] chat scan paused: Claude's chat list did not become fully loaded/stable. Diagnostics: {_format_wait_diagnostics(chat_list_diag)}")
+                ui_snapshot(hwnd, f"{profile} chat list did not become stable")
             return result
 
         while inspected_this_run < CHAT_SCAN_MAX_ITEMS and idle_pages < CHAT_LIST_IDLE_PAGES:
@@ -1479,15 +1822,18 @@ def scan_chats_for_profile(profile, hwnd, info):
             for title, _old_control in pending:
                 if inspected_this_run >= CHAT_SCAN_MAX_ITEMS:
                     break
+                set_step(profile, "chat scan: opening a chat", _short(title, 40))
                 wait_for_user_idle()
                 previous_caption = _window_caption(hwnd)
                 row = _find_chat_row(hwnd, title)
                 if row is None or not _click_control(row):
                     failed_titles.add(title)
                     log(f"[{profile}] chat scan: could not open chat '{title}'; it remains pending for a later retry.")
+                    ui_snapshot(hwnd, f"{profile} could not open chat '{_short(title, 40)}'")
                     continue
 
                 chat_page_diag = {}
+                set_step(profile, "chat scan: waiting for the chat page to load", _short(title, 40))
                 page_ready = _wait_for_chat_page(hwnd, previous_caption=previous_caption,
                                                  diagnostic_out=chat_page_diag)
                 if not page_ready:
@@ -1500,6 +1846,7 @@ def scan_chats_for_profile(profile, hwnd, info):
                         log(f"[{profile}] chat scan stopped: Claude's usage dialog appeared.")
                         return result
                     failed_titles.add(title)
+                    ui_snapshot(hwnd, f"{profile} chat page not ready: '{_short(title, 40)}'")
                     log(f"[{profile}] chat scan: '{title}' did not pass the conversation readiness check within {CHAT_PAGE_LOAD_SECONDS}s; it remains pending and will not be counted as inspected. Diagnostics: {_format_wait_diagnostics(chat_page_diag)}")
                     if not user32.IsWindow(hwnd) or not _return_to_chat_list(hwnd):
                         log(f"[{profile}] chat scan stopped: could not return to the chat list after a load timeout.")
@@ -1519,7 +1866,9 @@ def scan_chats_for_profile(profile, hwnd, info):
                         log(f"[{profile}] [{title}] {label} is still present after an earlier click; leaving it pending for retry.")
                         action_handled = False
                     elif _click_control(button):
+                        set_step(profile, f"chat scan: clicked {label}, pausing {CHAT_ACTION_SETTLE_SECONDS:g}s", _short(title, 40))
                         time.sleep(CHAT_ACTION_SETTLE_SECONDS)
+                        set_step(profile, f"chat scan: checking that {label} went away", _short(title, 40))
                         if _wait_for_action_to_change(hwnd, label):
                             result["clicked"] += 1
                             clicked_titles.add(title)
@@ -1619,6 +1968,7 @@ def _visit_profile(profile, idx, info):
         log(f"[{profile}] using its already-open window.")
     else:
         for attempt in range(1, LAUNCH_ATTEMPTS + 1):
+            set_step(profile, "opening window", f"attempt {attempt}/{LAUNCH_ATTEMPTS}")
             wait_until_calm(RESOURCE_WAIT_MAX_SECONDS)
             wait_for_user_idle()
             log(f"[{profile}] opening... (attempt {attempt}/{LAUNCH_ATTEMPTS})")
@@ -1633,6 +1983,7 @@ def _visit_profile(profile, idx, info):
         info["script_launched"] = True
 
     # 2) Wait until the Claude page has completely loaded.
+    set_step(profile, "waiting for the page to load")
     log(f"[{profile}] waiting for the page to load completely...")
     outcome, payload = wait_until_page_loaded(hwnd)
     if outcome == "window_gone":
@@ -1641,6 +1992,7 @@ def _visit_profile(profile, idx, info):
         return "window_closed", "window closed while loading"
     if outcome == "unreadable":
         log(f"[{profile}] page never became readable within {PAGE_LOAD_MAX_SECONDS}s {scan_diag()}; leaving the window open and moving on.")
+        ui_snapshot(hwnd, f"{profile} page never became readable")
         return "unreadable", "page did not load"
     if outcome == "limit":
         reset_at = record_limit(profile, info, payload)
@@ -1680,6 +2032,7 @@ def _visit_profile(profile, idx, info):
         return "window_closed", f"window closed during chat scan (clicked {clicked})"
 
     # 5) Final limit check (clicking Continue can bring the limit dialog back).
+    set_step(profile, "final limit check")
     hit = _recheck_limit(hwnd, LIMIT_RECHECK_AFTER_CLICK_SECONDS if (clicked or dialog_seen) else 2)
     if hit:
         reset_at = record_limit(profile, info, hit)
@@ -1696,12 +2049,17 @@ def _visit_profile(profile, idx, info):
 
 
 def visit_profile(profile, idx, info):
+    global _snapshots_this_visit
+    _snapshots_this_visit = 0
+    _diag_visit_start(profile, info)
+    set_step(profile, "visit started")
     try:
         return _visit_profile(profile, idx, info)
     except KeyboardInterrupt:
         raise
     except Exception as exc:
         log(f"[{profile}] unexpected error: {exc}")
+        _diag_raw("ERROR", f"{profile} unexpected error:\n{traceback.format_exc().rstrip()}")
         return "error", str(exc)
 
 
@@ -1752,6 +2110,7 @@ def _next_due(plist):
 
 
 def _wait_until(due, names):
+    set_step("-", "waiting for reset time", f"until {due:%m-%d %H:%M}: {', '.join(names)}", waiting=True)
     log(f"Waiting until {due:%m-%d %H:%M} for: {', '.join(names)}. Press Ctrl+C to stop.")
     last_note = time.time()
     while True:
@@ -1835,6 +2194,9 @@ def print_summary(plist):
 
 def main():
     global PLIST, state
+    if "--snapshot" in sys.argv[1:]:
+        snapshot_mode()
+        return
     if not acquire_single_instance():
         print("Another copy of this tool is already running. Close it first (two copies close each other's windows).")
         input("\nPress Enter to exit...")
@@ -1851,6 +2213,7 @@ def main():
     log(f"Detected profiles={len(PLIST)} safe_cpu<={SAFE_CPU_PERCENT:.0f}% safe_ram<={SAFE_RAM_PERCENT:.0f}% "
         f"page_load_patience={PAGE_LOAD_MAX_SECONDS}s")
 
+    diag_session_start(len(PLIST))
     state = load_state(PLIST)
     unfinished = [p for p in PLIST if not state[p]["pass_done"]]
     if "--new-pass" in sys.argv or not unfinished:
@@ -1882,6 +2245,7 @@ def main():
                 log(f"[{profile}] done -> {info['last_status']}")
                 save_state(state)
             log("Pass finished.")
+            set_step("-", "writing the pass summary and report")
             print_summary(PLIST)
             waiting = _next_due(PLIST) if AUTO_RESUME else None
             write_report(PLIST, waiting)
@@ -1898,11 +2262,23 @@ def main():
                     state[p]["pass_done"] = False
             save_state(state)
     except KeyboardInterrupt:
+        diag_session_end("Ctrl+C (stopped by you)")
         log("Stopped by user (Ctrl+C). Progress saved; run again to resume.")
         save_state(state)
         print_summary(PLIST)
         write_report(PLIST, _next_due(PLIST) if AUTO_RESUME else None)
+    except Exception as exc:
+        crash = traceback.format_exc()
+        print(crash)
+        diag_session_end("CRASHED: " + _short(exc, 80))
+        _diag_raw("ERROR", "the tool crashed:\n" + crash.rstrip())
+        log(f"The tool crashed: {exc}. Details are in diagnostics.txt.")
+        try:
+            save_state(state)
+        except Exception:
+            pass
     finally:
+        diag_session_end("finished normally")
         _keep_pc_awake(False)
 
     input("\nPress Enter to close...")
