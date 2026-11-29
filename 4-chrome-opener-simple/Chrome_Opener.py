@@ -23,7 +23,7 @@ except ImportError:
     input("\nPress Enter to exit...")
     raise SystemExit(1)
 
-TOOLKIT_VERSION = "1.0.2"
+TOOLKIT_VERSION = "1.0.4"
 
 # ---------------------------------------------------------------------------
 # Section 4 ("simple", NO MEMORY): ONE profile at a time, ONE pass over all profiles, then stop.
@@ -48,9 +48,6 @@ PROFILE_MAX_SECONDS = 5 * 60   # time cap per profile (open + load + all chats);
 CHAT_SCAN_ATTEMPTS = 2         # chat scan tries per profile visit (chats not opened yet are tried again)
 REPORT_FILE_NAME = "report.txt"
 CHAT_ACTION_MISSING_LIMIT = 2     # message text but no button this many times (within one run) -> treat as a normal chat
-CHAT_PLACEHOLDER_TITLES = {"loading", "loading...", "loading\u2026"}  # a list row with only this name is Claude's placeholder, not a real chat
-CHAT_PLACEHOLDER_WAIT_TRIES = 3   # re-read the list this many times for a placeholder row to turn into a real title
-CHAT_PLACEHOLDER_WAIT_SECONDS = 2  # pause between those re-reads (about 6s in total, once per scan)
 USER_IDLE_RESUME_SECONDS = 3   # you touch mouse/keyboard -> script pauses; resumes after this many quiet seconds
 
 # Usage-limit phrases. "usage ran out" was REMOVED in v2.0.0: the old paused-chat banner
@@ -142,6 +139,11 @@ CHAT_PAGE_LOAD_SECONDS = 90
 CHAT_READY_FALLBACK_SECONDS = 8
 CHAT_LOAD_POLL_SECONDS = 0.3
 CHAT_STABLE_READS_REQUIRED = 2
+# While the chat list is still rendering, Claude shows a placeholder row named "Loading". It is NOT a chat:
+# clicking it opens nothing (or a half-rendered chat) and used to waste up to 90 s per profile.
+LOADING_NAMES = {"loading", "loading...", "loading…"}
+LIST_LOADING_GRACE_SECONDS = 12   # wait at most this long for a "Loading" row to turn into its real title
+RETURN_LIST_STABLE_READS = 1     # coming BACK to the chat list: heading + rows visible once is enough (one tree read less per chat); opening a chat still needs CHAT_STABLE_READS_REQUIRED
 CHAT_ACTION_SETTLE_SECONDS = 0.5
 CHAT_ACTION_VERIFY_SECONDS = 8.0
 CHAT_ACTION_VERIFY_POLL_SECONDS = 0.2
@@ -860,8 +862,27 @@ def _format_wait_diagnostics(details):
     )
 
 
+def _list_loading_placeholder(root, walked):
+    """True when a placeholder row named "Loading" sits inside the chat-list pane."""
+    root_rect = _control_rect(root) if root is not None else None
+    if not root_rect:
+        return False
+    left, top, right, bottom = root_rect
+    pane_left = _main_pane_left(root_rect, walked)
+    if pane_left is None:
+        pane_left = left + int((right - left) * 0.19)
+    pane_right = left + int((right - left) * 0.66)
+    for control, _depth in walked:
+        if " ".join(_control_name(control).casefold().split()) in LOADING_NAMES:
+            rect = _control_rect(control)
+            if rect and pane_left <= rect[0] <= pane_right and top + 105 <= rect[1] <= bottom - 45:
+                return True
+    return False
+
+
 def _wait_for_chat_list(hwnd, timeout=CHAT_LIST_LOAD_TIMEOUT_SECONDS, stable_reads_required=None, diagnostic_out=None):
     diag = diagnostic_out if diagnostic_out is not None else {}
+    list_started = time.time()
 
     def list_ready(root, walked, names):
         caption = _window_caption(hwnd).casefold()
@@ -880,17 +901,20 @@ def _wait_for_chat_list(hwnd, timeout=CHAT_LIST_LOAD_TIMEOUT_SECONDS, stable_rea
         empty_state = any(
             marker in name
             for name in names
-            for marker in ("no chats", "no conversations", "no results")
+            for marker in ("no chats", "no conversations", "no results", "no activity yet")
         )
         has_chat_rows = bool(_chat_entry_controls(hwnd, root, walked)) if page_identified else False
+        loading_row = _list_loading_placeholder(root, walked) if page_identified else False
+        still_rendering = loading_row and (time.time() - list_started) < LIST_LOADING_GRACE_SECONDS
         conditions = {
             "main_chat_page_identified": page_identified,
             "main_chat_heading_visible": main_heading,
             "visible_chat_row_found": has_chat_rows,
             "explicit_empty_state_found": empty_state,
+            "loading_row_present": loading_row,
         }
         diag["readiness_conditions"] = conditions
-        diag["ready_check"] = page_identified and (has_chat_rows or empty_state)
+        diag["ready_check"] = bool(page_identified and (has_chat_rows or empty_state) and not still_rendering)
         return diag["ready_check"]
 
     return _wait_for_stable_window_content(
@@ -1054,11 +1078,9 @@ def _main_pane_left(root_rect, walked):
     return None if best is None else best - 24
 
 
-def _chat_entry_controls(hwnd, root=None, walked=None, placeholders_out=None):
+def _chat_entry_controls(hwnd, root=None, walked=None):
     """Return actionable chat rows only; ignore filters, menus and page chrome.
-    Pass root/walked from an existing snapshot to avoid walking the window again.
-    A row named only "Loading" is a placeholder, never a chat: it is skipped, and its
-    name is appended to placeholders_out (if given) so the caller can wait for it."""
+    Pass root/walked from an existing snapshot to avoid walking the window again."""
     if root is None or walked is None:
         root, walked = _walk_window(hwnd)
     root_rect = _control_rect(root) if root is not None else None
@@ -1085,7 +1107,11 @@ def _chat_entry_controls(hwnd, root=None, walked=None, placeholders_out=None):
         "yesterday", "this week", "last week", "this month", "older",
         "group and sort", "group by", "sort by", "upgrade", "dismiss upgrade banner",
         "new from a template",
-    }
+        "filter and group recents", "filter and group", "filter recents",
+        "no activity yet.", "no activity yet",
+        "this page is taking longer than usual to load.",
+        "this page is taking longer than usual to load",
+    } | LOADING_NAMES
     priority = {
         "ListItemControl": 0,
         "HyperlinkControl": 1,
@@ -1098,10 +1124,6 @@ def _chat_entry_controls(hwnd, root=None, walked=None, placeholders_out=None):
         name = _control_name(control)
         normalized = " ".join(name.casefold().split())
         if not name or normalized in ignore or len(name) > 180:
-            continue
-        if normalized in CHAT_PLACEHOLDER_TITLES:
-            if placeholders_out is not None:
-                placeholders_out.append(name)
             continue
         if normalized.startswith("more options for "):
             continue
@@ -1258,14 +1280,16 @@ def _wait_for_action_to_change(hwnd, label, timeout=CHAT_ACTION_VERIFY_SECONDS):
 def _return_to_chat_list(hwnd):
     view_all = _find_sidebar_view_all(hwnd)
     if view_all is not None and _click_control(view_all):
-        return _wait_for_chat_list(hwnd, timeout=CHAT_LIST_LOAD_TIMEOUT_SECONDS)
+        return _wait_for_chat_list(hwnd, timeout=CHAT_LIST_LOAD_TIMEOUT_SECONDS,
+                                   stable_reads_required=RETURN_LIST_STABLE_READS)
     try:
         root = auto.ControlFromHandle(hwnd)
         wait_for_user_idle()
         root.SetActive()
         root.SendKeys("{Alt}{Left}", waitTime=0.15)
         mark_own_input()
-        return _wait_for_chat_list(hwnd, timeout=CHAT_LIST_LOAD_TIMEOUT_SECONDS)
+        return _wait_for_chat_list(hwnd, timeout=CHAT_LIST_LOAD_TIMEOUT_SECONDS,
+                                   stable_reads_required=RETURN_LIST_STABLE_READS)
     except Exception:
         return False
 
@@ -1287,7 +1311,6 @@ def scan_chats_for_profile(profile, hwnd, info):
     using_existing_list = False
     original_tab_caption = ""
     blocking_dialog_seen = False
-    placeholder_gave_up = False   # a "Loading" row never turned into a real title in this scan
     try:
         _focus_window(hwnd)
         time.sleep(0.1)
@@ -1346,21 +1369,7 @@ def scan_chats_for_profile(profile, hwnd, info):
                 if not _return_to_chat_list(hwnd):
                     log(f"[{profile}] chat scan stopped: could not get back to the chat list.")
                     return result
-            placeholders = []
-            entries = _chat_entry_controls(hwnd, placeholders_out=placeholders)
-            if placeholders and not placeholder_gave_up:
-                # A row named only "Loading" is not a chat yet: give the list a few seconds to settle.
-                for _try in range(CHAT_PLACEHOLDER_WAIT_TRIES):
-                    time.sleep(CHAT_PLACEHOLDER_WAIT_SECONDS)
-                    placeholders = []
-                    entries = _chat_entry_controls(hwnd, placeholders_out=placeholders)
-                    if not placeholders:
-                        break
-            if placeholders and not placeholder_gave_up:
-                placeholder_gave_up = True
-                log(f"[{profile}] chat list still shows a placeholder row '{placeholders[0]}'; it is skipped and not counted as inspected.")
-            if placeholder_gave_up:
-                failed_titles.add("(placeholder row)")  # keeps the scan from being reported as complete
+            entries = _chat_entry_controls(hwnd)
             pending = [
                 (title, control) for title, control in entries
                 if title not in seen_titles and title not in failed_titles
@@ -1387,6 +1396,7 @@ def scan_chats_for_profile(profile, hwnd, info):
 
             idle_pages = 0
             for title, _old_control in pending:
+                _chat_started = time.time()
                 if inspected_this_run >= CHAT_SCAN_MAX_ITEMS:
                     break
                 if _profile_time_up():
@@ -1395,13 +1405,26 @@ def scan_chats_for_profile(profile, hwnd, info):
                 wait_for_user_idle()
                 previous_caption = _window_caption(hwnd)
                 row = _find_chat_row(hwnd, title)
-                if row is None or not _click_control(row):
+                _row_seen = row is not None
+                opened = row is not None and _click_control(row)
+                if not opened:
                     time.sleep(0.7)  # one more try before giving up on this chat
-                    wait_for_user_idle()
-                    row = _find_chat_row(hwnd, title)
-                if row is None or not _click_control(row):
+                    # The first click may have worked although it reported a failure: then the page
+                    # is already a chat and the row is gone from the list. Go on with that chat.
+                    _now_caption = _window_caption(hwnd)
+                    if (_now_caption and _now_caption != previous_caption
+                            and not _caption_is_chat_list(hwnd)):
+                        opened = True
+                        log(f"[{profile}] [{title}] the chat opened although the click reported a failure; continuing with it.")
+                    else:
+                        wait_for_user_idle()
+                        row = _find_chat_row(hwnd, title)
+                        _row_seen = _row_seen or row is not None
+                        opened = row is not None and _click_control(row)
+                if not opened:
                     failed_titles.add(title)
-                    log(f"[{profile}] chat scan: could not open chat '{title}'; it remains pending for a later retry.")
+                    log(f"[{profile}] chat scan: could not open chat '{title}' (row found: {'yes' if _row_seen else 'no'}; "
+                        f"window: '{_window_caption(hwnd)}'); it remains pending for a later retry.")
                     continue
 
                 chat_page_diag = {}
@@ -1473,7 +1496,9 @@ def scan_chats_for_profile(profile, hwnd, info):
                 info["chat_scan_seen"] = seen_titles
                 inspected_this_run += 1
 
-                if not _return_to_chat_list(hwnd):
+                _returned = _return_to_chat_list(hwnd)
+                log(f"[{profile}] [{title}] inspected in {time.time() - _chat_started:.1f}s (back on the list: {'yes' if _returned else 'no'}).")
+                if not _returned:
                     # After a Continue click the usage dialog often covers the list.
                     _root, current_walked = _walk_window(hwnd)
                     if _has_blocking_usage_dialog(
