@@ -23,7 +23,7 @@ except ImportError:
     input("\nPress Enter to exit...")
     raise SystemExit(1)
 
-TOOLKIT_VERSION = "1.0.2"
+TOOLKIT_VERSION = "1.0.3"
 
 # ---------------------------------------------------------------------------
 # Section 4 ("simple", NO MEMORY): ONE profile at a time, ONE pass over all profiles, then stop.
@@ -138,6 +138,7 @@ CHAT_SCAN_MAX_ITEMS = 1000
 CHAT_LIST_IDLE_PAGES = 3
 CHAT_LIST_SCROLL_WAIT_SECONDS = 0.6
 CHAT_LIST_LOAD_TIMEOUT_SECONDS = 180
+RETURN_TO_LIST_QUICK_SECONDS = 45   # after a chat: wait this long for the list to come back by itself; then type its address
 CHAT_PAGE_LOAD_SECONDS = 90
 CHAT_READY_FALLBACK_SECONDS = 8
 CHAT_LOAD_POLL_SECONDS = 0.3
@@ -166,6 +167,13 @@ _profile_deadline = None  # set by visit_profile(); when passed, the profile is 
 
 def _profile_time_up():
     return _profile_deadline is not None and time.time() >= _profile_deadline
+
+
+def _extend_profile_deadline(seconds):
+    """Time the script spent waiting for YOU (mouse/keyboard) must not use up the profile's time cap."""
+    global _profile_deadline
+    if _profile_deadline is not None and seconds > 0:
+        _profile_deadline += seconds
 
 
 # ---------- logging + persistence ----------
@@ -295,7 +303,9 @@ def wait_for_user_idle():
                 f"{USER_IDLE_RESUME_SECONDS}s.")
         time.sleep(0.25)
     if started is not None:
-        log(f"Resumed after pausing {time.time() - started:.0f}s.")
+        paused = time.time() - started
+        _extend_profile_deadline(paused)
+        log(f"Resumed after pausing {paused:.0f}s.")
         return True
     return False
 
@@ -1256,18 +1266,50 @@ def _wait_for_action_to_change(hwnd, label, timeout=CHAT_ACTION_VERIFY_SECONDS):
 
 
 def _return_to_chat_list(hwnd):
-    view_all = _find_sidebar_view_all(hwnd)
-    if view_all is not None and _click_control(view_all):
-        return _wait_for_chat_list(hwnd, timeout=CHAT_LIST_LOAD_TIMEOUT_SECONDS)
+    """Get back from a chat to the chat list.
+    1) sidebar "View all" (or, without it, the browser Back key), wait RETURN_TO_LIST_QUICK_SECONDS;
+    2) if the list is still not back: type the list address and wait for the rest of the time.
+    A failed first try writes WHY (window title, what is on screen) to the log."""
+    first_diag = {}
+    method = None
+    try:
+        view_all = _find_sidebar_view_all(hwnd)
+        if view_all is not None and _click_control(view_all):
+            method = "the sidebar 'View all'"
+        else:
+            root = auto.ControlFromHandle(hwnd)
+            wait_for_user_idle()
+            root.SetActive()
+            root.SendKeys("{Alt}{Left}", waitTime=0.15)
+            mark_own_input()
+            method = "the Back key (Alt+Left)"
+    except Exception as exc:
+        log(f"Could not use the normal way back to the chat list ({exc}).")
+    if method is not None:
+        if _wait_for_chat_list(hwnd, timeout=RETURN_TO_LIST_QUICK_SECONDS, diagnostic_out=first_diag):
+            return True
+        if not user32.IsWindow(hwnd) or first_diag.get("blocking_usage_dialog"):
+            return False   # window gone, or the usage dialog covers the list (the caller handles that)
+        log(f"The chat list did not come back within {RETURN_TO_LIST_QUICK_SECONDS}s after {method}. "
+            f"Diagnostics: {_format_wait_diagnostics(first_diag)}. Trying the chat-list address instead.")
     try:
         root = auto.ControlFromHandle(hwnd)
         wait_for_user_idle()
         root.SetActive()
-        root.SendKeys("{Alt}{Left}", waitTime=0.15)
+        root.SendKeys("{Ctrl}l", waitTime=0.3)
+        root.SendKeys(CHAT_LIST_URL + "{Delete}{Enter}", waitTime=0.1)
         mark_own_input()
-        return _wait_for_chat_list(hwnd, timeout=CHAT_LIST_LOAD_TIMEOUT_SECONDS)
-    except Exception:
+    except Exception as exc:
+        log(f"Could not type the chat-list address either ({exc}).")
         return False
+    second_diag = {}
+    back = _wait_for_chat_list(hwnd, timeout=max(30, CHAT_LIST_LOAD_TIMEOUT_SECONDS - RETURN_TO_LIST_QUICK_SECONDS),
+                               diagnostic_out=second_diag)
+    if back:
+        log("Back on the chat list by typing its address.")
+    elif user32.IsWindow(hwnd) and not second_diag.get("blocking_usage_dialog"):
+        log(f"Still no chat list after typing its address. Diagnostics: {_format_wait_diagnostics(second_diag)}")
+    return back
 
 
 def scan_chats_for_profile(profile, hwnd, info):
@@ -1282,10 +1324,7 @@ def scan_chats_for_profile(profile, hwnd, info):
     seen_titles = set(info.get("chat_scan_seen", set()))
     failed_titles = set()
     idle_pages = 0
-    tab_open_requested = False
-    tab_confirmed = False
     using_existing_list = False
-    original_tab_caption = ""
     blocking_dialog_seen = False
     placeholder_gave_up = False   # a "Loading" row never turned into a real title in this scan
     try:
@@ -1393,6 +1432,7 @@ def scan_chats_for_profile(profile, hwnd, info):
                     result["timeout"] = True
                     return result
                 wait_for_user_idle()
+                chat_started_at = time.time()
                 previous_caption = _window_caption(hwnd)
                 row = _find_chat_row(hwnd, title)
                 if row is None or not _click_control(row):
@@ -1473,7 +1513,10 @@ def scan_chats_for_profile(profile, hwnd, info):
                 info["chat_scan_seen"] = seen_titles
                 inspected_this_run += 1
 
-                if not _return_to_chat_list(hwnd):
+                back_on_list = _return_to_chat_list(hwnd)
+                log(f"[{profile}] [{title}] inspected in {time.time() - chat_started_at:.1f}s "
+                    f"(back on the list: {'yes' if back_on_list else 'no'}).")
+                if not back_on_list:
                     # After a Continue click the usage dialog often covers the list.
                     _root, current_walked = _walk_window(hwnd)
                     if _has_blocking_usage_dialog(
@@ -1599,6 +1642,8 @@ def _visit_profile(profile, idx, info):
 
     if not user32.IsWindow(hwnd):
         info["hwnd"] = None
+        log(f"[{profile}] the Chrome window disappeared during the chat scan. This script did not close it "
+            f"(you, Chrome, or another tool/extension did).")
         return "window_closed", f"window closed during chat scan (clicked {clicked})"
 
     if timed_out or (_profile_time_up() and not info.get("chat_scan_completed")):

@@ -1,4 +1,4 @@
-# chrome_manager - handoff notes (section 1 Claude Limit Closer: extension v1.5, launcher.py v1.2.1; section 2 Chrome Opener v2.1.0; section 3 Only Chrome Opener v1.2.0; section 4 Chrome Opener simple v1.0.2)
+# chrome_manager - handoff notes (section 1 Claude Limit Closer: extension v1.5, launcher.py v1.2.1; section 2 Chrome Opener v2.1.0; section 3 Only Chrome Opener v1.2.0; section 4 Chrome Opener simple v1.0.3)
 
 **RULE: Every time you make a new version, or change `1-claude-limit-closer-with-extention/`, `2-chrome-opener-with-py/`, `3-only-chrome-opener/`, `4-chrome-opener-simple/` or a decision, update the root `README.md` (version table), the changed section's own `README.md`, `CHANGELOG.md` and `NOTES.md` (and this file if a shared rule changed) in the SAME commit. Also write in the section's `NOTES.md` whatever the owner said in chat that another session would need (decisions, problems seen, test results). The owner does NOT rely on Claude's own memory: if a chat is deleted, this repo must still hold everything. Never leave these files out of date.**
 
