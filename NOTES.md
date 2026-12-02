@@ -33,7 +33,7 @@ Read the relevant section NOTES.md before changing that version.
 7. Record active work here and remove the entry when finished.
 
 ## Active work
-- Adversarial audit of four-version restructure: correcting Section 3 action selection and Section 4 display-dependent row filtering; real Windows/Chrome matrix remains pending.
+- None. The four-version adversarial audit and CI validation are complete. Real Windows/Chrome multi-display validation remains a documented follow-up.
 
 ## Open for later
 - Section 2 (10 Profile + Limit): owner previously asked not to change the Close_All Enter-key behavior yet. Known risk: helper may send Enter when foreground focus is elsewhere. Do not change without owner approval.
