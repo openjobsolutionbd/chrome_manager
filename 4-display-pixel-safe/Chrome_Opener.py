@@ -24,19 +24,16 @@ except ImportError:
     input("\nPress Enter to exit...")
     raise SystemExit(1)
 
-TOOLKIT_VERSION = "4.0.0"
+TOOLKIT_VERSION = "4.1.0"
 
 # ---------------------------------------------------------------------------
-# v3.0.0 = the old section 2 (memory, comes back at reset times, report) MERGED with the
-# best parts of the former section 4 (time cap per profile, full-size windows, "Loading"
-# rows skipped, safer window closing, quicker chat opening).
+# v4.1.0: independent display/pixel-safe development line based on Auto Continue + Limit.
 # ONE profile at a time:
-#   open profile (full size) -> wait until its Claude page has fully loaded -> check usage
-#   limit -> (if clear) open every chat once and click Continue / Try again -> close the
-#   window -> next profile. A profile never takes longer than PROFILE_MAX_SECONDS: when the
-#   time is up its window is closed, the chats done so far stay saved, and the next profile
-#   starts (the rest is tried again later). After a pass the tool waits for the saved reset
-#   times and comes back (AUTO_RESUME).
+#   open profile -> read Claude through Windows UI Automation -> scan chats -> activate
+#   Continue / Try again -> detect limit -> save reset time -> close and resume later.
+# Target discovery uses UIA tree order, control types and semantic names/context. It does not
+# calculate pane boundaries, row positions or target validity from monitor/window pixels.
+# UIA Invoke/Selection patterns are preferred for activation; Click is a compatibility fallback.
 # ---------------------------------------------------------------------------
 MAX_PROFILES = 200             # every profile found is visited (once per pass)
 MAX_WAIT_FOR_WINDOW = 45       # wait for the OS window of a launched profile
@@ -170,7 +167,7 @@ CHAT_STABLE_READS_REQUIRED = 2
 CHAT_ACTION_SETTLE_SECONDS = 0.5
 CHAT_ACTION_VERIFY_SECONDS = 8.0
 CHAT_ACTION_VERIFY_POLL_SECONDS = 0.2
-CHAT_SCAN_REVISION = 4
+CHAT_SCAN_REVISION = 5
 CHAT_CONTINUE_CONTEXTS = (
     "paused when your free usage ran out",
     "continue to pick up where claude stopped",
@@ -825,26 +822,6 @@ def _control_type(control):
     return value
 
 
-def _control_rect(control):
-    cached = getattr(control, "_tk_rect", None)
-    if cached is not None:
-        return cached or None
-    try:
-        rect = control.BoundingRectangle
-        value = (int(rect.left), int(rect.top), int(rect.right), int(rect.bottom))
-    except Exception:
-        value = False
-    try:
-        control._tk_rect = value
-    except Exception:
-        pass
-    return value or None
-
-
-def _rect_center(rect):
-    return ((rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2)
-
-
 def _window_caption(hwnd):
     try:
         buf = ctypes.create_unicode_buffer(512)
@@ -1014,19 +991,9 @@ def _wait_for_chat_list(hwnd, timeout=CHAT_LIST_LOAD_TIMEOUT_SECONDS, stable_rea
     diag = diagnostic_out if diagnostic_out is not None else {}
 
     def list_ready(root, walked, names):
-        caption = _window_caption(hwnd).casefold()
-        root_rect = _control_rect(root)
-        pane_left = root_rect[0] + int((root_rect[2] - root_rect[0]) * 0.19) if root_rect else 0
-        main_heading = False
-        if root_rect:
-            for control, _depth in walked:
-                if _control_name(control).casefold() == "chats and tasks":
-                    rect = _control_rect(control)
-                    if rect and rect[0] >= pane_left and rect[1] <= root_rect[1] + 170:
-                        main_heading = True
-                        break
-        page_identified = bool("recents" in caption or "chats - claude" in caption
-                               or "chats and tasks - claude" in caption or main_heading)
+        caption_match = _caption_is_chat_list(hwnd)
+        heading_match = _main_chat_list_heading_present(hwnd, walked=walked, root=root)
+        page_identified = caption_match or heading_match
         empty_state = any(
             marker in name
             for name in names
@@ -1035,7 +1002,7 @@ def _wait_for_chat_list(hwnd, timeout=CHAT_LIST_LOAD_TIMEOUT_SECONDS, stable_rea
         has_chat_rows = bool(_chat_entry_controls(hwnd, root, walked)) if page_identified else False
         conditions = {
             "main_chat_page_identified": page_identified,
-            "main_chat_heading_visible": main_heading,
+            "main_chat_heading_visible": heading_match,
             "visible_chat_row_found": has_chat_rows,
             "explicit_empty_state_found": empty_state,
         }
@@ -1049,21 +1016,26 @@ def _wait_for_chat_list(hwnd, timeout=CHAT_LIST_LOAD_TIMEOUT_SECONDS, stable_rea
     )
 
 
+def _main_chat_list_heading_index(walked):
+    """Find a main chat-list heading by accessibility-tree structure, not screen position."""
+    names = [_control_name(control).casefold().strip() for control, _depth in walked]
+    page_markers = {"search your activity", "filter by", "group and sort"}
+    has_page_marker = any(name in page_markers for name in names)
+
+    recents = [i for i, name in enumerate(names) if name == "recents"]
+    if recents and (has_page_marker or len(recents) > 1):
+        return recents[-1]
+
+    headings = [i for i, name in enumerate(names) if name == "chats and tasks"]
+    if headings and (has_page_marker or len(headings) > 1):
+        return headings[-1]
+    return None
+
+
 def _main_chat_list_heading_present(hwnd, walked=None, root=None):
-    if walked is None or root is None:
-        root, controls = _walk_window(hwnd)
-    else:
-        controls = walked
-    root_rect = _control_rect(root) if root is not None else None
-    if root_rect is None:
-        return False
-    pane_left = root_rect[0] + int((root_rect[2] - root_rect[0]) * 0.19)
-    for control, _depth in controls:
-        if _control_name(control).casefold() == "chats and tasks":
-            rect = _control_rect(control)
-            if rect and rect[0] >= pane_left and rect[1] <= root_rect[1] + 180:
-                return True
-    return False
+    if walked is None:
+        _root, walked = _walk_window(hwnd)
+    return _main_chat_list_heading_index(walked) is not None
 
 
 def _is_composer_name(name):
@@ -1123,9 +1095,12 @@ def _wait_for_chat_page(hwnd, timeout=CHAT_PAGE_LOAD_SECONDS, previous_caption=N
 
 
 def _click_control(control):
-    """Click a UIA control without using screen/display geometry as a validity guard.
-    A user pause can cause Chrome to reflow the page, so the old rectangle equality
-    check incorrectly rejected valid buttons after the user stopped touching the PC."""
+    """Activate a UIA control without calculating or supplying screen coordinates.
+
+    Prefer InvokePattern (buttons/links) or SelectionItemPattern (list rows).
+    Control.Click() is retained only as a compatibility fallback for providers
+    that expose neither pattern.
+    """
     try:
         if hasattr(control, "IsEnabled") and not control.IsEnabled:
             return False
@@ -1143,6 +1118,25 @@ def _click_control(control):
             time.sleep(0.2)
         except Exception:
             pass
+
+    for getter_name, action_name in (
+        ("GetInvokePattern", "Invoke"),
+        ("GetSelectionItemPattern", "Select"),
+    ):
+        try:
+            getter = getattr(control, getter_name, None)
+            pattern = getter() if callable(getter) else None
+            action = getattr(pattern, action_name, None) if pattern is not None else None
+            if callable(action):
+                try:
+                    action(waitTime=0.12)
+                except TypeError:
+                    action()
+                mark_own_input()
+                return True
+        except Exception:
+            continue
+
     try:
         control.Click(waitTime=0.12)
         mark_own_input()
@@ -1159,19 +1153,24 @@ def _click_control(control):
 
 
 def _find_sidebar_view_all(hwnd):
-    root, walked = _walk_window(hwnd)
-    root_rect = _control_rect(root) if root is not None else None
-    if not root_rect:
-        return None
-    left_limit = root_rect[0] + int((root_rect[2] - root_rect[0]) * 0.22)
-    matches = []
+    """Find the first actionable 'View all' control in UIA traversal order.
+
+    The choice is made from the control name/type and accessibility-tree order;
+    no x/y coordinate or monitor/window-width fraction is used.
+    """
+    _root, walked = _walk_window(hwnd)
+    preferred = []
+    fallback = []
     for control, _depth in walked:
-        if _control_name(control).casefold() != "view all":
+        if _control_name(control).casefold().strip() != "view all":
             continue
-        rect = _control_rect(control)
-        if rect and rect[0] < left_limit:
-            matches.append((rect[1], control))
-    return min(matches, key=lambda item: item[0])[1] if matches else None
+        ctype = _control_type(control)
+        if ctype in {"ButtonControl", "HyperlinkControl"}:
+            preferred.append(control)
+        elif ctype in {"TextControl", "CustomControl"}:
+            fallback.append(control)
+    matches = preferred or fallback
+    return matches[0] if matches else None
 
 
 def _caption_is_chat_list(hwnd):
@@ -1184,45 +1183,24 @@ def _on_chat_list(hwnd):
     return _caption_is_chat_list(hwnd) or _main_chat_list_heading_present(hwnd)
 
 
-def _main_pane_left(root_rect, walked):
-    """Left edge of the main list area, found from the page heading (works in narrow windows
-    where the sidebar is wider than 19%). None if the heading is not found."""
-    left, top, right, bottom = root_rect
-    min_left = left + int((right - left) * 0.12)  # the sidebar's own heading sits left of this
-    best = None
-    for control, _depth in walked:
-        if _control_name(control).casefold() not in ("chats and tasks", "recents"):
-            continue
-        rect = _control_rect(control)
-        if not rect or rect[0] < min_left or rect[1] > top + 250:
-            continue
-        if best is None or rect[0] > best:
-            best = rect[0]
-    return None if best is None else best - 24
-
-
 def _chat_entry_controls(hwnd, root=None, walked=None, placeholders_out=None):
-    """Return actionable chat rows only; ignore filters, menus and page chrome.
-    Pass root/walked from an existing snapshot to avoid walking the window again.
-    A row named only "Loading" is a placeholder, never a chat: it is skipped, and its
-    name is appended to placeholders_out (if given) so the caller can wait for it."""
+    """Return chat rows through UIA heading boundary, control type and tree order.
+
+    No pane percentages, pixel bounds, row heights, monitor geometry or
+    BoundingRectangle values are consulted. If a main-list boundary cannot be
+    identified, fail closed rather than scanning sidebar or conversation text.
+    """
     if root is None or walked is None:
         root, walked = _walk_window(hwnd)
-    root_rect = _control_rect(root) if root is not None else None
-    if not root_rect:
+    if root is None:
         return []
-
-    left, top, right, bottom = root_rect
     if _has_blocking_usage_dialog([_control_name(control) for control, _depth in walked]):
         return []
-    pane_left = _main_pane_left(root_rect, walked)
-    if pane_left is None:
-        if not _caption_is_chat_list(hwnd):
-            return []  # an open chat or another page: its text must never be treated as chats
-        pane_left = left + int((right - left) * 0.19)
-    pane_right = left + int((right - left) * 0.66)
-    list_top = top + 105
-    list_bottom = bottom - 45
+
+    heading_index = _main_chat_list_heading_index(walked)
+    if heading_index is None:
+        return []
+    start_index = heading_index + 1
 
     ignore = {
         "chats and tasks", "select", "new", "search", "search your activity",
@@ -1241,7 +1219,9 @@ def _chat_entry_controls(hwnd, root=None, walked=None, placeholders_out=None):
         "TextControl": 4,
     }
     found = {}
-    for control, _depth in walked:
+    for index, (control, _depth) in enumerate(walked):
+        if index < start_index:
+            continue
         name = _control_name(control)
         normalized = " ".join(name.casefold().split())
         if not name or normalized in ignore or len(name) > 180:
@@ -1257,28 +1237,15 @@ def _chat_entry_controls(hwnd, root=None, walked=None, placeholders_out=None):
             "analyze data and build slides", "claude navigates, clicks buttons",
         )):
             continue
-
-        rect = _control_rect(control)
-        if not rect:
-            continue
-        if rect[0] < pane_left or rect[0] > pane_right:
-            continue
-        if rect[1] < list_top or rect[1] > list_bottom:
-            continue
-        if rect[2] <= rect[0] or rect[3] <= rect[1]:
-            continue
-        if (rect[3] - rect[1]) > 100:
-            continue
         if re.fullmatch(r"\d+\s+(seconds?|minutes?|hours?|days?|weeks?|months?)\s+ago", normalized):
             continue
 
-        ctype = _control_type(control)
-        if ctype not in priority:
+        rank = priority.get(_control_type(control))
+        if rank is None:
             continue
         old = found.get(name)
-        rank = priority[ctype]
         if old is None or rank < old[0]:
-            found[name] = (rank, rect[1], control)
+            found[name] = (rank, index, control)
 
     return [
         (name, item[2])
@@ -1295,25 +1262,15 @@ def _find_chat_row(hwnd, title):
 
 def _rolling_action_contexts(walked, phrases, kind):
     """Find context phrases even when Chrome splits a sentence across UIA nodes."""
-    named = [(i, control, _control_name(control))
+    named = [(i, _control_name(control))
              for i, (control, _depth) in enumerate(walked) if _control_name(control)]
     contexts = []
     for pos in range(len(named)):
         for width in range(1, min(8, len(named) - pos) + 1):
             group = named[pos:pos + width]
-            joined = " ".join(item[2] for item in group).casefold()
+            joined = " ".join(item[1] for item in group).casefold()
             if any(phrase in joined for phrase in phrases):
-                rects = [_control_rect(item[1]) for item in group]
-                rects = [rect for rect in rects if rect]
-                group_rect = None
-                if rects:
-                    group_rect = (
-                        min(rect[0] for rect in rects),
-                        min(rect[1] for rect in rects),
-                        max(rect[2] for rect in rects),
-                        max(rect[3] for rect in rects),
-                    )
-                contexts.append((kind, group[0][0], group_rect))
+                contexts.append((kind, group[0][0]))
                 break
     return contexts
 
@@ -1351,16 +1308,16 @@ def _find_chat_action(hwnd, root=None, walked=None):
         ctype = _control_type(control)
         if ctype not in {"ButtonControl", "HyperlinkControl", "TextControl", "CustomControl"}:
             continue
-        controls.append((label, index, rect, control))
+        controls.append((label, index, control))
 
     choices = []
-    for label, index, rect, control in controls:
+    for label, index, control in controls:
         wanted_kind = "continue" if label == "continue" else "error"
         related = [ctx for ctx in contexts if ctx[0] == wanted_kind]
         if label == "continue" and not related:
             continue  # never click the unrelated page-header Continue control
 
-        distances = [abs(index - ctx_index) for _kind, ctx_index, _ctx_rect in related]
+        distances = [abs(index - ctx_index) for _kind, ctx_index in related]
         if related:
             distance = min(distances)
             if distance > 12:
@@ -1929,7 +1886,7 @@ def main():
         return
 
     log("=" * 64)
-    log(f"CHROME PROFILE OPENER v{TOOLKIT_VERSION} -- one profile at a time, one pass, comes back at reset times")
+    log(f"DISPLAY-SAFE CHROME PROFILE OPENER v{TOOLKIT_VERSION} -- UIA structural selection, one profile at a time")
     log(f"Detected profiles={len(PLIST)} safe_cpu<={SAFE_CPU_PERCENT:.0f}% safe_ram<={SAFE_RAM_PERCENT:.0f}% "
         f"page_load_patience={PAGE_LOAD_MAX_SECONDS}s per_profile_cap={PROFILE_MAX_SECONDS}s")
 

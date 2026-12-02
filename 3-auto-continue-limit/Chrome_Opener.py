@@ -24,7 +24,7 @@ except ImportError:
     input("\nPress Enter to exit...")
     raise SystemExit(1)
 
-TOOLKIT_VERSION = "3.0.1"
+TOOLKIT_VERSION = "3.0.2"
 
 # ---------------------------------------------------------------------------
 # v3.0.0 = the old section 2 (memory, comes back at reset times, report) MERGED with the
@@ -1303,17 +1303,7 @@ def _rolling_action_contexts(walked, phrases, kind):
             group = named[pos:pos + width]
             joined = " ".join(item[2] for item in group).casefold()
             if any(phrase in joined for phrase in phrases):
-                rects = [_control_rect(item[1]) for item in group]
-                rects = [rect for rect in rects if rect]
-                group_rect = None
-                if rects:
-                    group_rect = (
-                        min(rect[0] for rect in rects),
-                        min(rect[1] for rect in rects),
-                        max(rect[2] for rect in rects),
-                        max(rect[3] for rect in rects),
-                    )
-                contexts.append((kind, group[0][0], group_rect))
+                contexts.append((kind, group[0][0]))
                 break
     return contexts
 
@@ -1351,16 +1341,16 @@ def _find_chat_action(hwnd, root=None, walked=None):
         ctype = _control_type(control)
         if ctype not in {"ButtonControl", "HyperlinkControl", "TextControl", "CustomControl"}:
             continue
-        controls.append((label, index, rect, control))
+        controls.append((label, index, control))
 
     choices = []
-    for label, index, rect, control in controls:
+    for label, index, control in controls:
         wanted_kind = "continue" if label == "continue" else "error"
         related = [ctx for ctx in contexts if ctx[0] == wanted_kind]
         if label == "continue" and not related:
             continue  # never click the unrelated page-header Continue control
 
-        distances = [abs(index - ctx_index) for _kind, ctx_index, _ctx_rect in related]
+        distances = [abs(index - ctx_index) for _kind, ctx_index in related]
         if related:
             distance = min(distances)
             if distance > 12:
