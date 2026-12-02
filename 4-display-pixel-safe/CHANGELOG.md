@@ -1,5 +1,9 @@
 # ৪. Display / Pixel Safe — পরিবর্তনের ইতিহাস
 
+## 4.1.3 — ২০২৬-১২-০৩
+- বাগ ফিক্স: chat তালিকার টুলবার বাটন "Filter and group recents" chat row ধরে খোলা হতো; ফলে প্রতিবার ৯০ সেকেন্ড readiness অপেক্ষা নষ্ট হতো (লগে ৮টি profile-এ, মোট প্রায় ১২ মিনিট)। এখন "filter and group…" দিয়ে শুরু হওয়া নাম chat তালিকা থেকে বাদ।
+- Real Windows/Chrome-এ যাচাই pending।
+
 ## 4.1.2 — ২০২৬-১২-০৩
 - বাগ ফিক্স: Claude page-এর ভেতরের sidebar account অংশ (email, "নাম · Free", "Debugging Free"), "Get apps and extensions", একা "·"/"Free" এবং "Newest document available…" কিবোর্ড-হিন্ট chat row ধরে খোলার চেষ্টা হতো (লগে অন্তত ৪টি profile-এ)। এখন এগুলো chat তালিকা থেকে বাদ; নাম + control type দিয়ে সিদ্ধান্ত, pixel নয়।
 - আসল chat ("sugar free", "Pro tips…" ইত্যাদি) যাতে বাদ না পড়ে, তাই plan-label নিয়ম শুধু Button/Custom/Text control-এ; Hyperlink/ListItem row-তে নয়।
