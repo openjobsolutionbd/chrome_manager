@@ -1,0 +1,167 @@
+name: Validate independent versions
+
+on:
+  push:
+    paths:
+      - "1-script-extension/**"
+      - "2-ten-profile-limit/**"
+      - "3-auto-continue-limit/**"
+      - "4-display-pixel-safe/**"
+      - ".github/workflows/validate-independent-versions.yml"
+  pull_request:
+    paths:
+      - "1-script-extension/**"
+      - "2-ten-profile-limit/**"
+      - "3-auto-continue-limit/**"
+      - "4-display-pixel-safe/**"
+      - ".github/workflows/validate-independent-versions.yml"
+  workflow_dispatch:
+
+jobs:
+  syntax-and-contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python scripts
+        run: |
+          python -m py_compile \
+            1-script-extension/launcher.py \
+            2-ten-profile-limit/Chrome_Opener.py \
+            2-ten-profile-limit/Chrome_Opener_Close_All.py \
+            2-ten-profile-limit/Chrome_Opener_Shut_Down.py \
+            3-auto-continue-limit/Chrome_Opener.py \
+            3-auto-continue-limit/Chrome_Opener_Shut_Down.py \
+            4-display-pixel-safe/Chrome_Opener.py \
+            4-display-pixel-safe/Chrome_Opener_Shut_Down.py
+      - name: Check version identities and Section 4 geometry contract
+        run: |
+          python - <<'PY'
+          import json
+          import pathlib
+          import re
+
+          root = pathlib.Path(".")
+          expected = {
+              "2-ten-profile-limit": "1.2.0",
+              "3-auto-continue-limit": "3.0.2",
+              "4-display-pixel-safe": "4.1.0",
+          }
+          for folder, version in expected.items():
+              source = (root / folder / "Chrome_Opener.py").read_text(encoding="utf-8")
+              match = re.search(r'^TOOLKIT_VERSION = "([^"]+)"', source, re.M)
+              assert match and match.group(1) == version, (folder, match.group(1) if match else None)
+              version_file = (root / folder / "VERSION.md").read_text(encoding="utf-8")
+              assert version in version_file, (folder, "VERSION.md mismatch")
+              readme = (root / folder / "README.md").read_text(encoding="utf-8")
+              changelog = (root / folder / "CHANGELOG.md").read_text(encoding="utf-8")
+              assert version in readme and version in changelog, (folder, "docs mismatch")
+
+          launcher = (root / "1-script-extension" / "launcher.py").read_text(encoding="utf-8")
+          assert launcher.startswith("# launcher.py (v1.2.1)")
+          manifest = json.loads((root / "1-script-extension" / "extension" / "manifest.json").read_text(encoding="utf-8"))
+          assert manifest["version"] == "1.5"
+          version1 = (root / "1-script-extension" / "VERSION.md").read_text(encoding="utf-8")
+          assert "1.2.1" in version1 and "1.5" in version1
+
+          section2 = (root / "2-ten-profile-limit" / "Chrome_Opener.py").read_text(encoding="utf-8")
+          assert re.search(r"^BATCH_SIZE = 10\b", section2, re.M)
+
+          section4 = (root / "4-display-pixel-safe" / "Chrome_Opener.py").read_text(encoding="utf-8")
+          for forbidden in ("def _control_rect(", "pane_left", "pane_right", "list_top", "list_bottom"):
+              assert forbidden not in section4, ("Section 4 still contains geometry filter:", forbidden)
+          assert ".BoundingRectangle" not in section4
+          assert "GetInvokePattern" in section4 and "GetSelectionItemPattern" in section4
+          print("Version identities and static UIA selection contracts are consistent.")
+          PY
+      - name: Exercise UIA selectors with synthetic accessibility trees
+        run: |
+          python - <<'PY'
+          import ast
+          import pathlib
+          import re
+
+          def load_functions(path, names, namespace):
+              source = pathlib.Path(path).read_text(encoding="utf-8")
+              tree = ast.parse(source, filename=path)
+              selected = [node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in names]
+              assert {node.name for node in selected} == set(names), path
+              module = ast.Module(body=selected, type_ignores=[])
+              exec(compile(module, path, "exec"), namespace)
+              return namespace
+
+          class Node:
+              def __init__(self, name, kind):
+                  self.name = name
+                  self.kind = kind
+
+          # v3: action discovery must use the tree index and must not reference a stale rect variable.
+          nodes3 = [
+              (Node("Paused when your free usage ran out", "TextControl"), 0),
+              (Node("Continue", "ButtonControl"), 0),
+          ]
+          ns3 = {
+              "_walk_window": lambda hwnd: (object(), nodes3),
+              "_control_name": lambda node: node.name,
+              "_control_type": lambda node: node.kind,
+              "CHAT_CONTINUE_CONTEXTS": ("paused",),
+              "CHAT_ERROR_CONTEXTS": ("error",),
+          }
+          load_functions("3-auto-continue-limit/Chrome_Opener.py",
+                         {"_rolling_action_contexts", "_find_chat_action"}, ns3)
+          found = ns3["_find_chat_action"](123)
+          assert found and found[0] == "Continue" and found[1] is nodes3[1][0]
+
+          # v4: structural row selection must work without BoundingRectangle properties.
+          rows = [
+              (Node("Chats and tasks", "TextControl"), 0),
+              (Node("Recents", "TextControl"), 0),
+              (Node("Search your activity", "EditControl"), 0),
+              (Node("Saved conversation title", "ListItemControl"), 0),
+              (Node("2 minutes ago", "TextControl"), 0),
+          ]
+          ns4 = {
+              "_control_name": lambda node: node.name,
+              "_control_type": lambda node: node.kind,
+              "_has_blocking_usage_dialog": lambda names: False,
+              "CHAT_PLACEHOLDER_TITLES": {"loading"},
+              "re": re,
+          }
+          load_functions("4-display-pixel-safe/Chrome_Opener.py",
+                         {"_main_chat_list_heading_index", "_chat_entry_controls"}, ns4)
+          selected = ns4["_chat_entry_controls"](123, object(), rows)
+          assert [name for name, _ in selected] == ["Saved conversation title"]
+
+          ambiguous_sidebar = [(Node("Recents", "TextControl"), 0),
+                               (Node("Sidebar-only item", "HyperlinkControl"), 0)]
+          assert ns4["_chat_entry_controls"](123, object(), ambiguous_sidebar) == []
+
+          # v4: prefer a UIA InvokePattern over mouse-coordinate Click.
+          class InvokePattern:
+              def __init__(self):
+                  self.called = False
+              def Invoke(self, waitTime=0.0):
+                  self.called = True
+          class Clickable:
+              IsEnabled = True
+              Name = "Continue"
+              _tk_name = "Continue"
+              def __init__(self):
+                  self.pattern = InvokePattern()
+              def GetInvokePattern(self):
+                  return self.pattern
+              def GetSelectionItemPattern(self):
+                  return None
+              def Click(self, **kwargs):
+                  raise AssertionError("coordinate click fallback should not run")
+          button = Clickable()
+          ns_click = {
+              "wait_for_user_idle": lambda: False,
+              "mark_own_input": lambda: None,
+          }
+          load_functions("4-display-pixel-safe/Chrome_Opener.py", {"_click_control"}, ns_click)
+          assert ns_click["_click_control"](button) is True and button.pattern.called
+          print("Synthetic UIA action and chat-row selector checks passed.")
+          PY

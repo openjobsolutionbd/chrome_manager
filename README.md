@@ -1,18 +1,73 @@
 # chrome_manager
 
-এখন রিপোতে ৪টি আলাদা, স্বাধীন development version আছে।
+এই repository-তে **৪টি আলাদা development version** আছে। প্রত্যেকটি নিজের folder-এ থাকে; এক version-এর runtime code অন্য version-এর file import/call করে না।
 
-| # | Folder | উদ্দেশ্য | Version |
+## Version overview
+
+| # | Version | কী করে | Current version |
 |---|---|---|---|
-| ১ | 1-script-extension/ | Script + Browser Extension; ১০টি করে profile, Continue/Try again, limit | Script 1.2.1 · Extension 1.5 |
-| ২ | 2-ten-profile-limit/ | ১০ profile batch + limit; chat action নেই | Script 1.2.0 |
-| ৩ | 3-auto-continue-limit/ | Auto Continue/Try again + limit + reset memory | Script 3.0.1 |
-| ৪ | 4-display-pixel-safe/ | Display/resolution/DPI/pixel-independent UIA target selection | Script 4.0.0 |
+| ১ | [Script + Browser Extension](1-script-extension/README.md) | ১০টি করে profile, chat Continue/Try again, limit হলে Chrome close | Script/Launcher **1.2.1** · Extension **1.5** |
+| ২ | [10 Profile + Limit](2-ten-profile-limit/README.md) | ১০টি profile এক batch-এ, batch শেষ হলে পরের batch, limit detection | Script **1.2.0** |
+| ৩ | [Auto Continue + Limit](3-auto-continue-limit/README.md) | এক profile করে, chat scan, Continue/Try again, limit ও reset memory | Script **3.0.2** |
+| ৪ | [Display / Pixel Safe](4-display-pixel-safe/README.md) | UIA structural matching; pixel/monitor geometry দিয়ে target বাছাই নয় | Script **4.1.0** |
 
-Version 3 এবং 4 ইচ্ছাকৃতভাবে আলাদা development line। একটির code change অন্যটিতে automatically যাবে না।
+### কোনটি বেছে নেবেন
+- **১:** Browser Extension + Python launcher workflow চাইলে।
+- **২:** শুধু ১০টি profile batch করে limit detect করতে চাইলে; chat action নেই।
+- **৩:** Chat খুলে paused chat-এ Continue/Try again চালাতে চাইলে।
+- **৪:** বিভিন্ন display/resolution/DPI-তে target selection-এর pixel dependency কমানোর আলাদা development line চাইলে।
 
-## Version rule
-Script version এবং Browser Extension version আলাদা। Version 1-এ launcher এবং extension-এর version আলাদা করে track হবে। Version 2/3/4-এ Script version আলাদা থাকবে।
+**Version ৩ ও ৪ স্বাধীন।** Section 3-এ fix করলে Section 4-এ আলাদা করে প্রয়োগ ও test করতে হবে।
 
-## Independence rule
-প্রতিটি folder নিজের প্রয়োজনীয় file নিজের folder-এ রাখবে। কোনো version অন্য version থেকে import/call করবে না।
+## Folder structure
+
+~~~text
+chrome_manager/
+├── README.md
+├── NOTES.md
+├── .gitignore
+├── 1-script-extension/
+│   ├── README.md
+│   ├── CHANGELOG.md
+│   ├── NOTES.md
+│   ├── VERSION.md
+│   ├── launcher.py
+│   ├── launcher.bat
+│   └── extension/
+│       ├── manifest.json
+│       ├── background.js
+│       └── content.js
+├── 2-ten-profile-limit/
+│   ├── README.md
+│   ├── CHANGELOG.md
+│   ├── NOTES.md
+│   ├── VERSION.md
+│   ├── Chrome_Opener.py
+│   ├── Chrome_Opener.bat
+│   ├── Chrome_Opener_Close_All.py
+│   ├── Chrome_Opener_Close_All.bat
+│   └── Chrome_Opener_Shut_Down.py
+├── 3-auto-continue-limit/
+│   ├── README.md
+│   ├── CHANGELOG.md
+│   ├── NOTES.md
+│   ├── VERSION.md
+│   ├── Chrome_Opener.py
+│   └── Chrome_Opener_Shut_Down.py
+└── 4-display-pixel-safe/
+    ├── README.md
+    ├── CHANGELOG.md
+    ├── NOTES.md
+    ├── VERSION.md
+    ├── Chrome_Opener.py
+    └── Chrome_Opener_Shut_Down.py
+~~~
+
+## Version discipline
+- Section 1-এর Script/Launcher version এবং Extension manifest version আলাদা করে track হবে; এক নম্বর দিয়ে অন্যটি বোঝানো যাবে না।
+- Section 2/3/4-এ Chrome_Opener.py-এর TOOLKIT_VERSION ওই folder-এর Script version।
+- প্রতিটি section-এর README.md, CHANGELOG.md, NOTES.md, VERSION.md এবং এই root version table একই release state দেখাবে।
+- Runtime ব্যক্তিগত files (activity_log.txt, profile_state.json, report.txt, launcher.log) commit করা যাবে না।
+
+## নোট
+সবার জন্য development/maintenance rules: [NOTES.md](NOTES.md)। প্রতিটি version-এর নিজস্ব NOTES.md-এ ওই version-এর detail ও test status আছে.
