@@ -1,12 +1,12 @@
-# Section 4: Display / Pixel Safe - notes (v4.1.1)
+# Section 4: Display / Pixel Safe - notes (v4.1.2)
 
 ## Purpose
 A separate display/pixel-focused development line based on the Auto Continue + Limit workflow. This folder must not import or call Section 3 files.
 
 ## Version
-Script: 4.1.1
+Script: 4.1.2
 Browser Extension: N/A
-CHAT_SCAN_REVISION: 6 (invalidate old saved chat-scan state after structural row-selection changes)
+CHAT_SCAN_REVISION: 7 (invalidate old saved chat-scan state after structural row-selection changes)
 
 ## Selection and activation
 - The main chat-list boundary is inferred from UIA heading names, page-specific markers and tree order, not screen coordinates.
@@ -17,6 +17,8 @@ CHAT_SCAN_REVISION: 6 (invalidate old saved chat-scan state after structural row
 - _click_control prefers GetInvokePattern().Invoke() or GetSelectionItemPattern().Select(); Control.Click() is retained only as a compatibility fallback.
 - If the main-list heading cannot be identified, chat scanning fails closed rather than scanning the full root tree.
 - Chat rows are taken only from the Claude page Document subtree that contains the main-list heading (control type + tree depth). Chrome's own tab strip/toolbar/omnibox controls can follow the page in tree order (vertical tabs) and must never become rows. No Document ancestor => fail closed (v4.1.1).
+- v4.1.2: `_is_non_chat_page_control` drops page controls that are inside the Document but are not chats: sidebar account block (email, 'name · Free', 'name Free', lone plan label), lone punctuation such as '·', 'Get apps and extensions', and the 'Newest document available…' keyboard hint. Plan-label rules apply only to Button/Custom/Text controls, never to Hyperlink/ListItem rows, so a real chat titled e.g. 'sugar free' is kept. Evidence: activity_log of 2026-12-02/03 (profiles 3, 10, 12, 21).
+- Known open: in the same log a few real chats ('question input in repo', 'PC Cleaner chat') also logged 'could not open chat'; cause not yet visible in the log, needs a live Windows trace.
 
 ## Required real-device test matrix
 - Windows scaling: 100%, 125%, 150%.

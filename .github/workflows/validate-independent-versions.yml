@@ -47,7 +47,7 @@ jobs:
           expected = {
               "2-ten-profile-limit": "1.2.0",
               "3-auto-continue-limit": "3.0.2",
-              "4-display-pixel-safe": "4.1.0",
+              "4-display-pixel-safe": "4.1.2",
           }
           for folder, version in expected.items():
               source = (root / folder / "Chrome_Opener.py").read_text(encoding="utf-8")
@@ -116,11 +116,19 @@ jobs:
 
           # v4: structural row selection must work without BoundingRectangle properties.
           rows = [
-              (Node("Chats and tasks", "TextControl"), 0),
-              (Node("Recents", "TextControl"), 0),
-              (Node("Search your activity", "EditControl"), 0),
-              (Node("Saved conversation title", "ListItemControl"), 0),
-              (Node("2 minutes ago", "TextControl"), 0),
+              (Node("Claude", "DocumentControl"), 0),
+              (Node("Chats and tasks", "TextControl"), 1),
+              (Node("Recents", "TextControl"), 1),
+              (Node("Search your activity", "EditControl"), 1),
+              (Node("Saved conversation title", "ListItemControl"), 1),
+              (Node("sugar free", "HyperlinkControl"), 1),
+              (Node("2 minutes ago", "TextControl"), 1),
+              (Node("claudeaibd@gmail.com \u00b7 Free", "ButtonControl"), 1),
+              (Node("Debugging Free", "ButtonControl"), 1),
+              (Node("\u00b7", "TextControl"), 1),
+              (Node("Get apps and extensions", "ButtonControl"), 1),
+              (Node("Newest document available to open \u2014 press Tab until focus enters the card", "TextControl"), 1),
+              (Node("Close this view", "ButtonControl"), 0),
           ]
           ns4 = {
               "_control_name": lambda node: node.name,
@@ -130,12 +138,14 @@ jobs:
               "re": re,
           }
           load_functions("4-display-pixel-safe/Chrome_Opener.py",
-                         {"_main_chat_list_heading_index", "_chat_entry_controls"}, ns4)
+                         {"_main_chat_list_heading_index", "_chat_entry_controls", "_web_document_span",
+                          "_is_non_chat_page_control"}, ns4)
           selected = ns4["_chat_entry_controls"](123, object(), rows)
-          assert [name for name, _ in selected] == ["Saved conversation title"]
+          assert [name for name, _ in selected] == ["Saved conversation title", "sugar free"], selected
 
-          ambiguous_sidebar = [(Node("Recents", "TextControl"), 0),
-                               (Node("Sidebar-only item", "HyperlinkControl"), 0)]
+          ambiguous_sidebar = [(Node("Claude", "DocumentControl"), 0),
+                               (Node("Recents", "TextControl"), 1),
+                               (Node("Sidebar-only item", "HyperlinkControl"), 1)]
           assert ns4["_chat_entry_controls"](123, object(), ambiguous_sidebar) == []
 
           # v4: prefer a UIA InvokePattern over mouse-coordinate Click.
