@@ -1,4 +1,4 @@
-# Only Chrome Opener (v1.2.0)
+# ২. 10 Profile + Limit — Only Chrome Opener (v1.2.0)
 
 > এই ফাইল প্রতিটি পরিবর্তনের সাথে আপডেট করতে হয় (নিয়ম: `../NOTES.md`-এর একদম উপরে)।
 
