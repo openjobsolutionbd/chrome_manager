@@ -67,7 +67,7 @@ chrome_manager/
 - Section 1-এর Script/Launcher version এবং Extension manifest version আলাদা করে track হবে; এক নম্বর দিয়ে অন্যটি বোঝানো যাবে না।
 - Section 2/3/4-এ Chrome_Opener.py-এর TOOLKIT_VERSION ওই folder-এর Script version।
 - প্রতিটি section-এর README.md, CHANGELOG.md, NOTES.md, VERSION.md এবং এই root version table একই release state দেখাবে।
-- Runtime ব্যক্তিগত files (activity_log.txt, profile_state.json, report.txt, launcher.log) commit করা যাবে।
+- Runtime ব্যক্তিগত files (activity_log.txt, profile_state.json, report.txt, launcher.log) commit করা যাবে না।
 
 ## নোট
 সবার জন্য development/maintenance rules: [NOTES.md](NOTES.md)। প্রতিটি version-এর নিজস্ব NOTES.md-এ ওই version-এর detail ও test status আছে.
