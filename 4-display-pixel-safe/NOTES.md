@@ -1,10 +1,10 @@
-# Section 4: Display / Pixel Safe - notes (v4.1.3)
+# Section 4: Display / Pixel Safe - notes (v4.1.4)
 
 ## Purpose
 A separate display/pixel-focused development line based on the Auto Continue + Limit workflow. This folder must not import or call Section 3 files.
 
 ## Version
-Script: 4.1.3
+Script: 4.1.4
 Browser Extension: N/A
 CHAT_SCAN_REVISION: 7 (invalidate old saved chat-scan state after structural row-selection changes)
 
@@ -19,6 +19,7 @@ CHAT_SCAN_REVISION: 7 (invalidate old saved chat-scan state after structural row
 - Chat rows are taken only from the Claude page Document subtree that contains the main-list heading (control type + tree depth). Chrome's own tab strip/toolbar/omnibox controls can follow the page in tree order (vertical tabs) and must never become rows. No Document ancestor => fail closed (v4.1.1).
 - v4.1.2: `_is_non_chat_page_control` drops page controls that are inside the Document but are not chats: sidebar account block (email, 'name · Free', 'name Free', lone plan label), lone punctuation such as '·', 'Get apps and extensions', and the 'Newest document available…' keyboard hint. Plan-label rules apply only to Button/Custom/Text controls, never to Hyperlink/ListItem rows, so a real chat titled e.g. 'sugar free' is kept. Evidence: activity_log of 2026-12-02/03 (profiles 3, 10, 12, 21).
 - v4.1.3: `_is_non_chat_page_control` also drops names starting with 'filter and group' (the 'Filter and group recents' toolbar button). Log evidence: 8 profiles each waited the full 90s readiness timeout on it.
+- v4.1.4: Claude's empty chat page says 'No activity yet.' (seen in the v4.1.3 log, Profile 1, with screenshot). It is now an explicit empty-state marker in `_wait_for_chat_list` and is excluded from chat rows, so a profile with zero chats completes the scan instead of timing out.
 - Known open: in the same log a few real chats ('question input in repo', 'PC Cleaner chat') also logged 'could not open chat'; cause not yet visible in the log, needs a live Windows trace.
 
 ## Required real-device test matrix
