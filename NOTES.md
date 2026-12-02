@@ -1,4 +1,4 @@
-# chrome_manager - handoff notes (section 1 Claude Limit Closer: extension v1.5, launcher.py v1.2.1; section 2 Chrome Opener v3.0.0; section 3 Only Chrome Opener v1.2.0)
+# chrome_manager - handoff notes (section 1 Claude Limit Closer: extension v1.5, launcher.py v1.2.1; section 2 Chrome Opener v3.0.1; section 3 Only Chrome Opener v1.2.0)
 
 **RULE: Every time you make a new version, or change `1-claude-limit-closer-with-extention/`, `2-chrome-opener-with-py/`, `3-only-chrome-opener/` or a decision, update the root `README.md` (version table), the changed section's own `README.md`, `CHANGELOG.md` and `NOTES.md` (and this file if a shared rule changed) in the SAME commit. Also write in the section's `NOTES.md` whatever the owner said in chat that another session would need (decisions, problems seen, test results). The owner does NOT rely on Claude's own memory: if a chat is deleted, this repo must still hold everything. Never leave these files out of date.**
 
@@ -30,7 +30,7 @@ So that one session's work never breaks another's:
 7. Put the task you are doing under "Active work" below when you start, and remove the line when you finish.
 
 ## Active work
-- (none)
+- Chrome Opener 3.0.1 stability fixes completed on branch `work/chrome-opener-3.0.1-stability`.
 
 ## Open for later (owner's words 2026-12-02)
 - Section 3: the owner will work on it later. Known open problem (recorded in `3-only-chrome-opener/NOTES.md`): the tool presses Enter after closing a window; if focus is in another app the Enter can land there. The owner said on 2026-12-02: do NOT work on this now.
