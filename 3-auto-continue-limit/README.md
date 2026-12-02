@@ -1,4 +1,4 @@
-# Chrome Opener (v3.0.2)
+# ৩. Auto Continue + Limit — Chrome Opener (v3.0.2)
 
 > এই ফাইল প্রতিটি পরিবর্তনের সাথে আপডেট করতে হয় (নিয়ম: `../NOTES.md`-এর একদম উপরে)।
 
