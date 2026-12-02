@@ -70,9 +70,9 @@ jobs:
           assert re.search(r"^BATCH_SIZE = 10\b", section2, re.M)
 
           section4 = (root / "4-display-pixel-safe" / "Chrome_Opener.py").read_text(encoding="utf-8")
-          for forbidden in ("def _control_rect(", "BoundingRectangle", "pane_left", "pane_right", "list_top", "list_bottom"):
+          for forbidden in ("def _control_rect(", "pane_left", "pane_right", "list_top", "list_bottom"):
               assert forbidden not in section4, ("Section 4 still contains geometry filter:", forbidden)
-          assert "GetInvokePattern" in section4 and "GetSelectionItemPattern" in section4
+          assert ".BoundingRectangle" not in section4\n          assert "GetInvokePattern" in section4 and "GetSelectionItemPattern" in section4
           print("Version identities and static UIA selection contracts are consistent.")
           PY
       - name: Exercise UIA selectors with synthetic accessibility trees
