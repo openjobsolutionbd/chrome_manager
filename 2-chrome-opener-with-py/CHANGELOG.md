@@ -1,6 +1,13 @@
 # Chrome Opener — পরিবর্তনের ইতিহাস
 (নতুনটা উপরে।)
 
+## 3.0.1 — ২০২৬-১২-০২
+- **No Display Boundary:** Continue/Try again বাছাইয়ের সময় screen/display `BoundingRectangle` আর window-size percentage দিয়ে valid action বাদ দেওয়া হয় না; UI Automation tree order + semantic context ব্যবহার করা হয়।
+- **User pause:** মালিক মাউস/কিবোর্ড ব্যবহার করলে pause-এর সময় profile-এর ৫ মিনিটের automation budget-এ আর গণনা হয় না।
+- পুরনো unused tab-tracking locals সরানো হয়েছে।
+- `CHAT_SCAN_REVISION` ৪ করা হয়েছে যাতে আগের saved scan state নতুন action-selection logic-এর সাথে ভুলভাবে reuse না হয়।
+- পরীক্ষা: Linux-এ syntax/targeted logic যাচাই করা হয়েছে; **আসল Chrome/Windows run এখনও করা হয়নি**।
+
 ## 3.0.0 — ২০২৬-১২-০২
 মালিকের সিদ্ধান্তে সেকশন ২ আর সেকশন ৪ এক করা হয়েছে (ভিত্তি: ২.১.০; সেকশন ৪ ফোল্ডার মুছে ফেলা হয়েছে)। সেকশন ২-এর মনে রাখা, রিসেটের সময়ে ফিরে আসা আর রিপোর্ট আগের মতোই আছে। সেকশন ৪ (১.০.২) থেকে যা এসেছে:
 - **সময়সীমা:** প্রতিটা প্রোফাইল সর্বোচ্চ `PROFILE_MAX_SECONDS` (৫ মিনিট)। কোনো অপেক্ষা (পেজ লোড, চ্যাট তালিকা, চ্যাট) এই সীমা পার করে না। শেষ না হলে জানালা বন্ধ করে পরেরটায় যায়, অবস্থা `timeout`। যতটা চ্যাট দেখা হয়েছে সেভ থাকে। `timeout` "অসম্পূর্ণ" ধরা হয়, তাই ৫ মিনিট পরে (সর্বোচ্চ ২ বার) নিজে আবার চেষ্টা হয় আর বাকি চ্যাট থেকে চলে।
