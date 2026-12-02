@@ -1,12 +1,12 @@
-# Section 4: Display / Pixel Safe - notes (v4.1.0)
+# Section 4: Display / Pixel Safe - notes (v4.1.1)
 
 ## Purpose
 A separate display/pixel-focused development line based on the Auto Continue + Limit workflow. This folder must not import or call Section 3 files.
 
 ## Version
-Script: 4.1.0
+Script: 4.1.1
 Browser Extension: N/A
-CHAT_SCAN_REVISION: 5 (invalidate old saved chat-scan state after structural row-selection changes)
+CHAT_SCAN_REVISION: 6 (invalidate old saved chat-scan state after structural row-selection changes)
 
 ## Selection and activation
 - The main chat-list boundary is inferred from UIA heading names, page-specific markers and tree order, not screen coordinates.
@@ -16,6 +16,7 @@ CHAT_SCAN_REVISION: 5 (invalidate old saved chat-scan state after structural row
 - Continue / Try again is associated with paused/error message context by UIA tree-index distance, not rectangle proximity.
 - _click_control prefers GetInvokePattern().Invoke() or GetSelectionItemPattern().Select(); Control.Click() is retained only as a compatibility fallback.
 - If the main-list heading cannot be identified, chat scanning fails closed rather than scanning the full root tree.
+- Chat rows are taken only from the Claude page Document subtree that contains the main-list heading (control type + tree depth). Chrome's own tab strip/toolbar/omnibox controls can follow the page in tree order (vertical tabs) and must never become rows. No Document ancestor => fail closed (v4.1.1).
 
 ## Required real-device test matrix
 - Windows scaling: 100%, 125%, 150%.

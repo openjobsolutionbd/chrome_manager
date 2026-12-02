@@ -24,10 +24,11 @@ except ImportError:
     input("\nPress Enter to exit...")
     raise SystemExit(1)
 
-TOOLKIT_VERSION = "4.1.0"
+TOOLKIT_VERSION = "4.1.1"
 
 # ---------------------------------------------------------------------------
 # v4.1.0: independent display/pixel-safe development line based on Auto Continue + Limit.
+# v4.1.1: chat rows limited to the page Document subtree (Chrome toolbar/tab buttons were treated as chats).
 # ONE profile at a time:
 #   open profile -> read Claude through Windows UI Automation -> scan chats -> activate
 #   Continue / Try again -> detect limit -> save reset time -> close and resume later.
@@ -167,7 +168,7 @@ CHAT_STABLE_READS_REQUIRED = 2
 CHAT_ACTION_SETTLE_SECONDS = 0.5
 CHAT_ACTION_VERIFY_SECONDS = 8.0
 CHAT_ACTION_VERIFY_POLL_SECONDS = 0.2
-CHAT_SCAN_REVISION = 5
+CHAT_SCAN_REVISION = 6
 CHAT_CONTINUE_CONTEXTS = (
     "paused when your free usage ran out",
     "continue to pick up where claude stopped",
@@ -1032,6 +1033,33 @@ def _main_chat_list_heading_index(walked):
     return None
 
 
+def _web_document_span(walked, anchor_index):
+    """Return (start, end) walk indexes of the web-page Document that contains anchor_index.
+
+    Chrome's own controls (tab strip, toolbar, split view, omnibox) sit in the same UIA
+    tree, and with vertical tabs they come AFTER the page in tree order. Chat rows must
+    come only from the page's Document subtree. Uses control type and tree depth only,
+    no pixel or rectangle values. Returns None when no Document ancestor exists."""
+    if anchor_index is None or anchor_index >= len(walked):
+        return None
+    anchor_depth = walked[anchor_index][1]
+    doc_index = None
+    for i in range(anchor_index, -1, -1):
+        control, depth = walked[i]
+        if depth < anchor_depth and _control_type(control) == "DocumentControl":
+            doc_index = i
+            break
+    if doc_index is None:
+        return None
+    doc_depth = walked[doc_index][1]
+    end = len(walked)
+    for i in range(anchor_index + 1, len(walked)):
+        if walked[i][1] <= doc_depth:
+            end = i
+            break
+    return doc_index, end
+
+
 def _main_chat_list_heading_present(hwnd, walked=None, root=None):
     if walked is None:
         _root, walked = _walk_window(hwnd)
@@ -1201,6 +1229,10 @@ def _chat_entry_controls(hwnd, root=None, walked=None, placeholders_out=None):
     if heading_index is None:
         return []
     start_index = heading_index + 1
+    span = _web_document_span(walked, heading_index)
+    if span is None:
+        return []  # fail closed: never take rows from Chrome's own toolbar/tab controls
+    end_index = span[1]
 
     ignore = {
         "chats and tasks", "select", "new", "search", "search your activity",
@@ -1222,6 +1254,8 @@ def _chat_entry_controls(hwnd, root=None, walked=None, placeholders_out=None):
     for index, (control, _depth) in enumerate(walked):
         if index < start_index:
             continue
+        if index >= end_index:
+            break
         name = _control_name(control)
         normalized = " ".join(name.casefold().split())
         if not name or normalized in ignore or len(name) > 180:
