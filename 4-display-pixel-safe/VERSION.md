@@ -1,6 +1,7 @@
 # Version Identity — Section 4
 
 Product: Display / Pixel Safe
-Script: 4.0.0
+Script: 4.1.0
 Browser Extension: N/A
-Mode: UIA structural matching without display/pixel boundary selection
+Basis: independent copy of Auto Continue + Limit
+Selection: UIA semantic/tree-order matching; no manual screen/pane pixel-boundary filtering

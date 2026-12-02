@@ -1,12 +1,33 @@
-# Section 4: Display / Pixel Safe
+# Section 4: Display / Pixel Safe - notes (v4.1.0)
 
-Script version: 4.0.0
+## Purpose
+A separate display/pixel-focused development line based on the Auto Continue + Limit workflow. This folder must not import or call Section 3 files.
 
-## Display independence
-UIA target selection semantic/structural হবে। Screen coordinate, monitor dimensions, DPI এবং cached pixel geometry target reject করার কারণ হবে না।
+## Version
+Script: 4.1.0
+Browser Extension: N/A
+CHAT_SCAN_REVISION: 5 (invalidate old saved chat-scan state after structural row-selection changes)
 
-## Independence
-Section 4 runtime-এ Section 3-এর file import/call করবে না।
+## Selection and activation
+- The main chat-list boundary is inferred from UIA heading names, page-specific markers and tree order, not screen coordinates.
+- If the page provides only an ambiguous sidebar heading, it is not accepted as the main list boundary.
+- Chat rows are selected by control type, normalized name, placeholder filtering and UIA traversal order.
+- No pane percentages, row pixel heights, monitor dimensions or BoundingRectangle values are used to filter chat rows.
+- Continue / Try again is associated with paused/error message context by UIA tree-index distance, not rectangle proximity.
+- _click_control prefers GetInvokePattern().Invoke() or GetSelectionItemPattern().Select(); Control.Click() is retained only as a compatibility fallback.
+- If the main-list heading cannot be identified, chat scanning fails closed rather than scanning the full root tree.
 
-## Required tests
-100%, 125%, 150% Windows scaling; low/high resolution; single/multiple monitor; Continue/Try again detection; limit detection।
+## Required real-device test matrix
+- Windows scaling: 100%, 125%, 150%.
+- At least one low and one high display resolution.
+- Single monitor and multiple monitors.
+- Sidebar View all navigation.
+- Chat-list heading and row detection.
+- Continue and Try again detection and successful activation.
+- Limit detection and reset-state persistence.
+
+## Status
+Real Windows/Chrome multi-DPI and multi-monitor validation is still pending. The tree-order heuristics must be verified against the live accessibility tree before describing this version as production-ready.
+
+## Audit history
+v4.0.0 was initially a renamed copy of Section 3.0.1 and still used pixel/rectangle-based chat-list filtering. v4.1.0 replaces that filtering with UIA structural matching and fixes the stale action-candidate tuple.

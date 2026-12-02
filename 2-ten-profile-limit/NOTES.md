@@ -1,6 +1,6 @@
 # Section 2: 10 Profile + Limit - notes (v1.2.0)
 
-Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder. This section is TOTALLY independent of sections 1 and 2 (owner's rule, 2026-11-28): it holds its own copy of every file it needs, never imports or refers to another section's files, and never mix their files.
+Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder. This section is TOTALLY independent of sections 1, 3 and 4 (owner's rule, 2026-11-28): it holds its own copy of every file it needs, never imports or refers to another section's files, and never mix their files.
 
 ## What it does
 - Windows Python tool (`Chrome_Opener.py`, one file, ~1000 lines). Needs `py -m pip install psutil uiautomation` (`Chrome_Opener.bat` installs them when missing).

@@ -1,6 +1,12 @@
 # ৪. Display / Pixel Safe — পরিবর্তনের ইতিহাস
 
-## 4.0.0
-- আলাদা display/pixel-independent development line তৈরি।
-- UI Automation target selection-এ screen/display geometry dependency না রাখার rules স্থির।
-- Section 3-এর stable auto-continue + limit workflow-এর independent copy রাখা হয়েছে.
+## 4.1.0 — ২০২৬-১২-০২
+- Chat-list detection ও row selection থেকে window/pane percentage, pixel bounds, row height এবং BoundingRectangle filtering সরানো।
+- UIA heading, control type, semantic label এবং tree order দিয়ে chat row নির্বাচন।
+- Continue/Try again context matching tree-index-based করা।
+- UIA InvokePattern / SelectionItemPattern অগ্রাধিকার; unsupported হলে Click fallback।
+- Saved chat-scan invalidation-এর জন্য CHAT_SCAN_REVISION 5।
+- Real Windows multi-DPI validation pending।
+
+## 4.0.0 — ২০২৬-১২-০২
+- Section 3 থেকে independent Display / Pixel Safe development line তৈরি।

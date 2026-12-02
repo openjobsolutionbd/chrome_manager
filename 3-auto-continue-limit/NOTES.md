@@ -1,6 +1,6 @@
 # Section 3: Auto Continue + Limit - notes (v3.0.2)
 
-Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder. This section is independent of sections 1 and 3; never mix their files.
+Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder. This section is independent of sections 1, 2 and 4; never mix their files.
 
 ## 3.0.1 changes
 - Continue/Try again selection no longer uses screen/display rectangles or window-size percentages as a validity filter; semantic UIA tree order/context is used.
