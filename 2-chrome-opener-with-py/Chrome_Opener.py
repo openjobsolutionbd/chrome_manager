@@ -24,7 +24,7 @@ except ImportError:
     input("\nPress Enter to exit...")
     raise SystemExit(1)
 
-TOOLKIT_VERSION = "3.0.0"
+TOOLKIT_VERSION = "3.0.1"
 
 # ---------------------------------------------------------------------------
 # v3.0.0 = the old section 2 (memory, comes back at reset times, report) MERGED with the
@@ -170,7 +170,7 @@ CHAT_STABLE_READS_REQUIRED = 2
 CHAT_ACTION_SETTLE_SECONDS = 0.5
 CHAT_ACTION_VERIFY_SECONDS = 8.0
 CHAT_ACTION_VERIFY_POLL_SECONDS = 0.2
-CHAT_SCAN_REVISION = 3
+CHAT_SCAN_REVISION = 4
 CHAT_CONTINUE_CONTEXTS = (
     "paused when your free usage ran out",
     "continue to pick up where claude stopped",
@@ -304,8 +304,10 @@ def mark_own_input():
 
 
 def wait_for_user_idle():
-    """Block while the user is moving the mouse / typing. Returns True if it had to wait."""
-    global _own_input_tick
+    """Block while the user is moving the mouse / typing.
+    User-pause time is added back to the profile deadline so a manual pause does
+    not consume the profile's five-minute automation budget."""
+    global _own_input_tick, _profile_deadline
     started = None
     while True:
         last = _last_input_tick()
@@ -321,7 +323,10 @@ def wait_for_user_idle():
                 f"{USER_IDLE_RESUME_SECONDS}s.")
         time.sleep(0.25)
     if started is not None:
-        log(f"Resumed after pausing {time.time() - started:.0f}s.")
+        paused_for = time.time() - started
+        if _profile_deadline is not None:
+            _profile_deadline += paused_for
+        log(f"Resumed after pausing {paused_for:.0f}s; that pause was not counted against the profile time cap.")
         return True
     return False
 
@@ -1118,22 +1123,19 @@ def _wait_for_chat_page(hwnd, timeout=CHAT_PAGE_LOAD_SECONDS, previous_caption=N
 
 
 def _click_control(control):
+    """Click a UIA control without using screen/display geometry as a validity guard.
+    A user pause can cause Chrome to reflow the page, so the old rectangle equality
+    check incorrectly rejected valid buttons after the user stopped touching the PC."""
     try:
         if hasattr(control, "IsEnabled") and not control.IsEnabled:
             return False
     except Exception:
         pass
     cached_name = getattr(control, "_tk_name", None)
-    cached_rect = getattr(control, "_tk_rect", None)
     if wait_for_user_idle():
-        # The user was active: only click if the very same button is still in the same place.
         try:
             if cached_name is not None and (control.Name or "").strip() != cached_name:
                 return False
-            if cached_rect:
-                r = control.BoundingRectangle
-                if (int(r.left), int(r.top), int(r.right), int(r.bottom)) != tuple(cached_rect):
-                    return False
         except Exception:
             return False
         try:
@@ -1325,15 +1327,14 @@ def _chat_action_context_present(hwnd):
 
 
 def _find_chat_action(hwnd, root=None, walked=None):
-    """Find an in-conversation Continue/Try again control near its message."""
+    """Find an in-conversation Continue/Try again control near its message.
+    Selection uses the UI Automation tree order and semantic context, not screen
+    coordinates, so window size/DPI/reflow cannot make a valid action disappear."""
     if root is None or walked is None:
         root, walked = _walk_window(hwnd)
-    root_rect = _control_rect(root) if root is not None else None
-    if not root_rect:
+    if root is None:
         return None
 
-    pane_left = root_rect[0] + int((root_rect[2] - root_rect[0]) * 0.18)
-    main_top = root_rect[1] + 105
     contexts = (
         _rolling_action_contexts(walked, CHAT_CONTINUE_CONTEXTS, "continue") +
         _rolling_action_contexts(walked, CHAT_ERROR_CONTEXTS, "error")
@@ -1347,9 +1348,6 @@ def _find_chat_action(hwnd, root=None, walked=None):
         label = " ".join(name.casefold().split()).strip().rstrip("…. ")
         if label not in {"continue", "try again"}:
             continue
-        rect = _control_rect(control)
-        if not rect or rect[0] < pane_left or rect[1] < main_top:
-            continue
         ctype = _control_type(control)
         if ctype not in {"ButtonControl", "HyperlinkControl", "TextControl", "CustomControl"}:
             continue
@@ -1362,25 +1360,17 @@ def _find_chat_action(hwnd, root=None, walked=None):
         if label == "continue" and not related:
             continue  # never click the unrelated page-header Continue control
 
-        distances = []
-        for _kind, ctx_index, ctx_rect in related:
-            if rect and ctx_rect:
-                _, button_y = _rect_center(rect)
-                _, context_y = _rect_center(ctx_rect)
-                distances.append(abs(button_y - context_y))
-            else:
-                distances.append(abs(index - ctx_index) * 3)
-
+        distances = [abs(index - ctx_index) for _kind, ctx_index, _ctx_rect in related]
         if related:
             distance = min(distances)
-            if distance > (180 if label == "try again" else 160):
+            if distance > 12:
                 continue
         elif label == "try again":
             distance = 500
         else:
             continue
 
-        choices.append((0 if label == "continue" else 1, distance, -rect[1], control,
+        choices.append((0 if label == "continue" else 1, distance, -index, control,
                         "Continue" if label == "continue" else "Try again"))
 
     if not choices:
@@ -1431,10 +1421,7 @@ def scan_chats_for_profile(profile, hwnd, info):
     seen_titles = set(info.get("chat_scan_seen", set()))
     failed_titles = set()
     idle_pages = 0
-    tab_open_requested = False
-    tab_confirmed = False
     using_existing_list = False
-    original_tab_caption = ""
     blocking_dialog_seen = False
     placeholder_gave_up = False   # a "Loading" row never turned into a real title in this scan
     try:
