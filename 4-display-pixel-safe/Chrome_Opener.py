@@ -24,11 +24,12 @@ except ImportError:
     input("\nPress Enter to exit...")
     raise SystemExit(1)
 
-TOOLKIT_VERSION = "4.1.1"
+TOOLKIT_VERSION = "4.1.2"
 
 # ---------------------------------------------------------------------------
 # v4.1.0: independent display/pixel-safe development line based on Auto Continue + Limit.
 # v4.1.1: chat rows limited to the page Document subtree (Chrome toolbar/tab buttons were treated as chats).
+# v4.1.2: sidebar account/plan block, "Get apps and extensions" and the keyboard hint are not chats.
 # ONE profile at a time:
 #   open profile -> read Claude through Windows UI Automation -> scan chats -> activate
 #   Continue / Try again -> detect limit -> save reset time -> close and resume later.
@@ -57,7 +58,8 @@ MIN_REVISIT_SECONDS = 600       # never open the same profile again sooner than 
 REPORT_FILE_NAME = "report.txt"
 # Names that earlier versions mistook for chats (buttons); removed from the saved state.
 JUNK_CHAT_TITLES = {"group and sort", "group by", "sort by", "upgrade",
-                    "dismiss upgrade banner", "new from a template"}
+                    "dismiss upgrade banner", "new from a template",
+                    "get apps and extensions", "free", "\u00b7"}
 CHAT_ACTION_MISSING_LIMIT = 3     # message text but no button this many times -> stop re-checking that chat
 CHAT_PLACEHOLDER_TITLES = {"loading", "loading...", "loading\u2026"}  # a list row with only this name is Claude's placeholder, not a real chat
 CHAT_PLACEHOLDER_WAIT_TRIES = 3   # re-read the list this many times for a placeholder row to turn into a real title
@@ -168,7 +170,7 @@ CHAT_STABLE_READS_REQUIRED = 2
 CHAT_ACTION_SETTLE_SECONDS = 0.5
 CHAT_ACTION_VERIFY_SECONDS = 8.0
 CHAT_ACTION_VERIFY_POLL_SECONDS = 0.2
-CHAT_SCAN_REVISION = 6
+CHAT_SCAN_REVISION = 7
 CHAT_CONTINUE_CONTEXTS = (
     "paused when your free usage ran out",
     "continue to pick up where claude stopped",
@@ -1211,6 +1213,31 @@ def _on_chat_list(hwnd):
     return _caption_is_chat_list(hwnd) or _main_chat_list_heading_present(hwnd)
 
 
+def _is_non_chat_page_control(name, normalized, control_type):
+    """True for Claude page controls that sit inside the Document but are not chats:
+    the sidebar account block (email, 'name Free'), a lone separator dot, and the
+    keyboard-navigation hint. Decided by name text and control type only, no pixels."""
+    _PLAN_LABELS = ("free", "pro", "max", "team", "enterprise")
+    _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+    if not re.search(r"\w", name):
+        return True  # punctuation only, for example the '\u00b7' between email and plan
+    if normalized.startswith("newest document available") or "press tab until focus enters" in normalized:
+        return True
+    parts = [part.strip() for part in re.split(r"\s*[\u00b7\u2022]\s*", normalized) if part.strip()]
+    if len(parts) > 1 and parts[-1] in _PLAN_LABELS and control_type not in ("ListItemControl", "HyperlinkControl"):
+        return True  # 'name \u00b7 Free' account/plan button
+    if _EMAIL_RE.fullmatch(parts[0] if parts else normalized) and len(parts) <= 2 and (
+            len(parts) == 1 or parts[1] in _PLAN_LABELS):
+        return True  # the account email on its own, or 'email \u00b7 plan'
+    words = normalized.split()
+    if normalized in _PLAN_LABELS and control_type not in ("ListItemControl", "HyperlinkControl"):
+        return True  # the plan label on its own ('Free')
+    if (len(words) >= 2 and words[-1] in _PLAN_LABELS
+            and control_type in ("ButtonControl", "CustomControl", "TextControl")):
+        return True  # 'Debugging Free': account name followed by the plan label (not a chat link/list row)
+    return False
+
+
 def _chat_entry_controls(hwnd, root=None, walked=None, placeholders_out=None):
     """Return chat rows through UIA heading boundary, control type and tree order.
 
@@ -1241,7 +1268,7 @@ def _chat_entry_controls(hwnd, root=None, walked=None, placeholders_out=None):
         "shared", "archived", "close", "chat", "more options", "today",
         "yesterday", "this week", "last week", "this month", "older",
         "group and sort", "group by", "sort by", "upgrade", "dismiss upgrade banner",
-        "new from a template",
+        "new from a template", "get apps and extensions",
     }
     priority = {
         "ListItemControl": 0,
@@ -1276,6 +1303,8 @@ def _chat_entry_controls(hwnd, root=None, walked=None, placeholders_out=None):
 
         rank = priority.get(_control_type(control))
         if rank is None:
+            continue
+        if _is_non_chat_page_control(name, normalized, _control_type(control)):
             continue
         old = found.get(name)
         if old is None or rank < old[0]:
