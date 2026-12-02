@@ -1,4 +1,4 @@
-# Section 3: Only Chrome Opener - notes (v1.2.0)
+# Section 2: 10 Profile + Limit - notes (v1.2.0)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder. This section is TOTALLY independent of sections 1 and 2 (owner's rule, 2026-11-28): it holds its own copy of every file it needs, never imports or refers to another section's files, and never mix their files.
 
@@ -62,3 +62,7 @@ Windows UI Automation and `ctypes.windll` cannot run on Linux. v1.2.0 was checke
 ## Status / next steps
 - First real run of 1.2.0 is pending. Check in the log: 10 "opening" lines within seconds at the start; `Matched text:` shows the expected limit wording (and no healthy window is closed); how often "page unreadable for 10+ min" appears; whether launch -> "confirmed clear" is quick now (flags); the 5-minute "Heartbeat" lines.
 - Open questions for the owner (not asked yet): whether `Chrome_Opener_Close_All` should be called automatically at start; whether to fix the Enter-key issue above.
+
+
+## Reorganization note (2026-12-02)
+This tool was previously Section 3. It is now Section 2 under 2-ten-profile-limit/. Historical test findings and owner decisions above are retained; Section 3 now refers to Auto Continue + Limit.
