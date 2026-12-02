@@ -24,17 +24,23 @@ except ImportError:
     input("\nPress Enter to exit...")
     raise SystemExit(1)
 
-TOOLKIT_VERSION = "2.1.0"
+TOOLKIT_VERSION = "3.0.0"
 
 # ---------------------------------------------------------------------------
-# v2.0.0 flow: ONE profile at a time, ONE pass over all profiles, then stop.
-#   open profile -> wait until its Claude page has fully loaded -> check usage
-#   limit -> (if clear) scan its chats once and click Continue / Try again ->
-#   next profile. No batches, no reopening at reset time, no background watcher.
+# v3.0.0 = the old section 2 (memory, comes back at reset times, report) MERGED with the
+# best parts of the former section 4 (time cap per profile, full-size windows, "Loading"
+# rows skipped, safer window closing, quicker chat opening).
+# ONE profile at a time:
+#   open profile (full size) -> wait until its Claude page has fully loaded -> check usage
+#   limit -> (if clear) open every chat once and click Continue / Try again -> close the
+#   window -> next profile. A profile never takes longer than PROFILE_MAX_SECONDS: when the
+#   time is up its window is closed, the chats done so far stay saved, and the next profile
+#   starts (the rest is tried again later). After a pass the tool waits for the saved reset
+#   times and comes back (AUTO_RESUME).
 # ---------------------------------------------------------------------------
 MAX_PROFILES = 200             # every profile found is visited (once per pass)
 MAX_WAIT_FOR_WINDOW = 45       # wait for the OS window of a launched profile
-TARGET_URL = "https://claude.ai/new"
+TARGET_URL = "https://claude.ai/new"   # the free-usage limit message is detected reliably on this page (it was NOT detected on /chats at first load)
 
 LAUNCH_ATTEMPTS = 2            # tries to open a profile window before giving up on it
 PAGE_LOAD_MAX_SECONDS = 300    # patience for slow internet: wait this long for a page to load
@@ -43,6 +49,7 @@ PAGE_POLL_SECONDS = 0.4
 PAGE_READABLE_FALLBACK_SECONDS = 12  # readable this long without settling = accept as loaded
 CLOSE_WINDOW_WHEN_DONE = True   # close a profile's window when its work is done (only windows this script opened)
 LIMIT_RECHECK_AFTER_CLICK_SECONDS = 15  # after a Continue click the limit dialog can appear late
+PROFILE_MAX_SECONDS = 5 * 60   # time cap per profile visit (open + load + chats); when up, its window is closed and the next profile starts (chats done so far stay saved)
 CHAT_SCAN_ATTEMPTS = 2         # chat scan tries per profile visit (pending chats stay saved)
 AUTO_RESUME = True              # after a pass, wait for the reset times and visit those profiles again
 RESUME_MARGIN_SECONDS = 120     # come back this long AFTER the shown reset time
@@ -54,6 +61,9 @@ REPORT_FILE_NAME = "report.txt"
 JUNK_CHAT_TITLES = {"group and sort", "group by", "sort by", "upgrade",
                     "dismiss upgrade banner", "new from a template"}
 CHAT_ACTION_MISSING_LIMIT = 3     # message text but no button this many times -> stop re-checking that chat
+CHAT_PLACEHOLDER_TITLES = {"loading", "loading...", "loading\u2026"}  # a list row with only this name is Claude's placeholder, not a real chat
+CHAT_PLACEHOLDER_WAIT_TRIES = 3   # re-read the list this many times for a placeholder row to turn into a real title
+CHAT_PLACEHOLDER_WAIT_SECONDS = 2  # pause between those re-reads (about 6s in total, once per scan)
 USER_IDLE_RESUME_SECONDS = 3   # you touch mouse/keyboard -> script pauses; resumes after this many quiet seconds
 
 # Usage-limit phrases. "usage ran out" was REMOVED in v2.0.0: the old paused-chat banner
@@ -74,6 +84,7 @@ MAX_TREE_DEPTH = 30
 HWND_BOTTOM = 1
 SWP_NOMOVE = 0x0002
 SWP_NOSIZE = 0x0001
+SW_MAXIMIZE = 3
 GWL_EXSTYLE = -20
 WS_EX_LAYERED = 0x00080000
 LWA_ALPHA = 0x2
@@ -127,6 +138,10 @@ user32.GetWindowLongW.argtypes = [ctypes.c_void_p, ctypes.c_int]
 user32.GetWindowLongW.restype = ctypes.c_long
 user32.SetWindowLongW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_long]
 user32.SetWindowLongW.restype = ctypes.c_long
+user32.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+user32.ShowWindow.restype = ctypes.c_bool
+user32.IsZoomed.argtypes = [ctypes.c_void_p]
+user32.IsZoomed.restype = ctypes.c_bool
 user32.SetLayeredWindowAttributes.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_ubyte, ctypes.c_uint]
 user32.SetLayeredWindowAttributes.restype = ctypes.c_bool
 user32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
@@ -171,7 +186,12 @@ CHAT_ERROR_CONTEXTS = (
 )
 
 # Visit outcomes that leave a profile "not done" so that a later run retries only those.
-FAILED_STATUS_KEYS = {"launch_failed", "unreadable", "window_closed", "error"}
+FAILED_STATUS_KEYS = {"launch_failed", "unreadable", "window_closed", "timeout", "error"}
+_profile_deadline = None  # set by visit_profile(); when passed, the profile's window is closed
+
+
+def _profile_time_up():
+    return _profile_deadline is not None and time.time() >= _profile_deadline
 
 
 # ---------- logging + persistence ----------
@@ -306,6 +326,16 @@ def wait_for_user_idle():
     return False
 
 
+def maximize_window(hwnd):
+    """Make this Chrome window full-size. A small window hides Claude's sidebar and wraps the text,
+    which can make the script miss buttons. Safe to call on an already maximized window."""
+    try:
+        if user32.IsWindow(hwnd) and not user32.IsZoomed(hwnd):
+            user32.ShowWindow(hwnd, SW_MAXIMIZE)
+    except Exception as exc:
+        log(f"Could not maximize a window: {exc}")
+
+
 def _focus_window(hwnd):
     wait_for_user_idle()
     user32.SetForegroundWindow(hwnd)
@@ -319,16 +349,17 @@ def close_profile_window(profile, info):
         info["hwnd"] = None
         return True
     try:
-        user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
-        deadline = time.time() + 2.0
-        while time.time() < deadline:
-            if not user32.IsWindow(hwnd):
-                info["hwnd"] = None
-                return True
-            time.sleep(0.05)
+        for _attempt in range(3):  # a stubborn window gets the close request again
+            user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+            deadline = time.time() + 2.0
+            while time.time() < deadline:
+                if not user32.IsWindow(hwnd):
+                    info["hwnd"] = None
+                    return True
+                time.sleep(0.05)
     except Exception as exc:
         log(f"[{profile}] error while requesting Chrome window close: {exc}")
-    log(f"[{profile}] Chrome window did not close within 2 seconds; keeping it tracked.")
+    log(f"[{profile}] Chrome window did not close after 3 close requests (6 s); moving on, it stays open (never force-killed).")
     return False
 
 
@@ -695,7 +726,7 @@ def wait_until_page_loaded(hwnd):
     stable = 0
     readable_since = None
     last_progress_log = started
-    while time.time() - started < PAGE_LOAD_MAX_SECONDS:
+    while time.time() - started < PAGE_LOAD_MAX_SECONDS and not _profile_time_up():
         if not user32.IsWindow(hwnd):
             return "window_gone", None
         hit, names, readable = scan_window(hwnd)
@@ -746,6 +777,8 @@ def launch_profile(profile, index, restore_focus_to=None):
     hiding = restore_focus_to is not None and user32.IsWindow(restore_focus_to)
     if hiding:
         set_window_opacity(hwnd, 0)
+    maximize_window(hwnd)  # while still invisible, so nothing flashes on the owner's screen
+    if hiding:
         user32.SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE)
         user32.SetForegroundWindow(restore_focus_to)
     if hiding and user32.IsWindow(hwnd):
@@ -865,6 +898,8 @@ def _wait_for_stable_window_content(hwnd, ready_check, timeout, stable_reads_req
     button is already visible), skipping the extra stable reads."""
     required = stable_reads_required or CHAT_STABLE_READS_REQUIRED
     deadline = time.time() + timeout
+    if _profile_deadline is not None:
+        deadline = min(deadline, _profile_deadline)  # never wait past the profile's time cap
     previous_signature = None
     stable_reads = 0
     last_progress_log = time.time()
@@ -1164,9 +1199,11 @@ def _main_pane_left(root_rect, walked):
     return None if best is None else best - 24
 
 
-def _chat_entry_controls(hwnd, root=None, walked=None):
+def _chat_entry_controls(hwnd, root=None, walked=None, placeholders_out=None):
     """Return actionable chat rows only; ignore filters, menus and page chrome.
-    Pass root/walked from an existing snapshot to avoid walking the window again."""
+    Pass root/walked from an existing snapshot to avoid walking the window again.
+    A row named only "Loading" is a placeholder, never a chat: it is skipped, and its
+    name is appended to placeholders_out (if given) so the caller can wait for it."""
     if root is None or walked is None:
         root, walked = _walk_window(hwnd)
     root_rect = _control_rect(root) if root is not None else None
@@ -1206,6 +1243,10 @@ def _chat_entry_controls(hwnd, root=None, walked=None):
         name = _control_name(control)
         normalized = " ".join(name.casefold().split())
         if not name or normalized in ignore or len(name) > 180:
+            continue
+        if normalized in CHAT_PLACEHOLDER_TITLES:
+            if placeholders_out is not None:
+                placeholders_out.append(name)
             continue
         if normalized.startswith("more options for "):
             continue
@@ -1382,7 +1423,7 @@ def scan_chats_for_profile(profile, hwnd, info):
     """Scan each not-yet-inspected chat once and click Continue / Try again where they appear.
     Returns {"completed": bool, "clicked": int, "dialog": bool}. Inspected titles are
     persisted, so an incomplete scan only re-opens the unresolved chats next time."""
-    result = {"completed": False, "clicked": 0, "dialog": False}
+    result = {"completed": False, "clicked": 0, "dialog": False, "timeout": False}
     if not user32.IsWindow(hwnd):
         return result
     original_foreground = user32.GetForegroundWindow()
@@ -1395,6 +1436,7 @@ def scan_chats_for_profile(profile, hwnd, info):
     using_existing_list = False
     original_tab_caption = ""
     blocking_dialog_seen = False
+    placeholder_gave_up = False   # a "Loading" row never turned into a real title in this scan
     try:
         _focus_window(hwnd)
         time.sleep(0.1)
@@ -1410,23 +1452,23 @@ def scan_chats_for_profile(profile, hwnd, info):
         if "recents" in current_caption or "chats" in current_caption:
             using_existing_list = _wait_for_chat_list(hwnd, timeout=6, stable_reads_required=2)
         if not using_existing_list:
-            # Work in this same (main) tab, no extra tab: go straight to claude.ai/chats by typing
-            # the address ({Delete} removes Chrome's auto-completed ending); sidebar "View all" is the backup.
+            # Work in this same (main) tab, no extra tab. Sidebar "View all" first (fast, no page
+            # reload); backup: type the address ({Delete} removes Chrome's auto-completed ending).
             opened = False
-            try:
-                root = auto.ControlFromHandle(hwnd)
-                wait_for_user_idle()
-                root.SetActive()
-                root.SendKeys("{Ctrl}l", waitTime=0.3)
-                root.SendKeys(CHAT_LIST_URL + "{Delete}{Enter}", waitTime=0.1)
-                mark_own_input()
+            view_all = _find_sidebar_view_all(hwnd)
+            if view_all is not None and _click_control(view_all):
                 opened = True
-            except Exception:
-                opened = False
             if not opened:
-                view_all = _find_sidebar_view_all(hwnd)
-                if view_all is not None and _click_control(view_all):
+                try:
+                    root = auto.ControlFromHandle(hwnd)
+                    wait_for_user_idle()
+                    root.SetActive()
+                    root.SendKeys("{Ctrl}l", waitTime=0.3)
+                    root.SendKeys(CHAT_LIST_URL + "{Delete}{Enter}", waitTime=0.1)
+                    mark_own_input()
                     opened = True
+                except Exception:
+                    opened = False
             if not opened:
                 log(f"[{profile}] chat scan paused: could not open the chat list in the main tab.")
                 return result
@@ -1445,12 +1487,29 @@ def scan_chats_for_profile(profile, hwnd, info):
             return result
 
         while inspected_this_run < CHAT_SCAN_MAX_ITEMS and idle_pages < CHAT_LIST_IDLE_PAGES:
+            if _profile_time_up():
+                result["timeout"] = True
+                return result
             if not _on_chat_list(hwnd):
                 log(f"[{profile}] the page is not the chat list any more; going back to it.")
                 if not _return_to_chat_list(hwnd):
                     log(f"[{profile}] chat scan stopped: could not get back to the chat list.")
                     return result
-            entries = _chat_entry_controls(hwnd)
+            placeholders = []
+            entries = _chat_entry_controls(hwnd, placeholders_out=placeholders)
+            if placeholders and not placeholder_gave_up:
+                # A row named only "Loading" is not a chat yet: give the list a few seconds to settle.
+                for _try in range(CHAT_PLACEHOLDER_WAIT_TRIES):
+                    time.sleep(CHAT_PLACEHOLDER_WAIT_SECONDS)
+                    placeholders = []
+                    entries = _chat_entry_controls(hwnd, placeholders_out=placeholders)
+                    if not placeholders:
+                        break
+            if placeholders and not placeholder_gave_up:
+                placeholder_gave_up = True
+                log(f"[{profile}] chat list still shows a placeholder row '{placeholders[0]}'; it is skipped and not counted as inspected.")
+            if placeholder_gave_up:
+                failed_titles.add("(placeholder row)")  # keeps the scan from being reported as complete
             pending = [
                 (title, control) for title, control in entries
                 if title not in seen_titles and title not in failed_titles
@@ -1479,9 +1538,16 @@ def scan_chats_for_profile(profile, hwnd, info):
             for title, _old_control in pending:
                 if inspected_this_run >= CHAT_SCAN_MAX_ITEMS:
                     break
+                if _profile_time_up():
+                    result["timeout"] = True
+                    return result
                 wait_for_user_idle()
                 previous_caption = _window_caption(hwnd)
                 row = _find_chat_row(hwnd, title)
+                if row is None or not _click_control(row):
+                    time.sleep(0.7)  # one more try before giving up on this chat
+                    wait_for_user_idle()
+                    row = _find_chat_row(hwnd, title)
                 if row is None or not _click_control(row):
                     failed_titles.add(title)
                     log(f"[{profile}] chat scan: could not open chat '{title}'; it remains pending for a later retry.")
@@ -1522,6 +1588,7 @@ def scan_chats_for_profile(profile, hwnd, info):
                         time.sleep(CHAT_ACTION_SETTLE_SECONDS)
                         if _wait_for_action_to_change(hwnd, label):
                             result["clicked"] += 1
+                            info["last_click_at"] = time.time()
                             clicked_titles.add(title)
                             log(f"[{profile}] [{title}] clicked in-chat {label}; disappearance confirmed.")
                         else:
@@ -1617,6 +1684,8 @@ def _visit_profile(profile, idx, info):
     # 1) Open the profile (one window, fully, before anything else happens).
     if hwnd is not None:
         log(f"[{profile}] using its already-open window.")
+        wait_for_user_idle()  # maximizing activates the window: never while the owner is typing
+        maximize_window(hwnd)
     else:
         for attempt in range(1, LAUNCH_ATTEMPTS + 1):
             wait_until_calm(RESOURCE_WAIT_MAX_SECONDS)
@@ -1640,7 +1709,8 @@ def _visit_profile(profile, idx, info):
         log(f"[{profile}] the window was closed before the page loaded.")
         return "window_closed", "window closed while loading"
     if outcome == "unreadable":
-        log(f"[{profile}] page never became readable within {PAGE_LOAD_MAX_SECONDS}s {scan_diag()}; leaving the window open and moving on.")
+        log(f"[{profile}] page never became readable within {PAGE_LOAD_MAX_SECONDS}s {scan_diag()}; closing this profile's window and moving on.")
+        close_profile_window(profile, info)
         return "unreadable", "page did not load"
     if outcome == "limit":
         reset_at = record_limit(profile, info, payload)
@@ -1657,14 +1727,21 @@ def _visit_profile(profile, idx, info):
     # 4) Scan chats once (Continue / Try again).
     clicked = 0
     dialog_seen = False
+    timed_out = False
     if not info.get("chat_scan_completed"):
         for attempt in range(1, CHAT_SCAN_ATTEMPTS + 1):
             if not user32.IsWindow(hwnd):
+                break
+            if _profile_time_up():
+                timed_out = True
                 break
             wait_until_calm(CHAT_SCAN_RESOURCE_WAIT_SECONDS)
             scan = scan_chats_for_profile(profile, hwnd, info)
             clicked += scan["clicked"]
             dialog_seen = dialog_seen or scan["dialog"]
+            if scan.get("timeout"):
+                timed_out = True
+                break
             if scan["completed"]:
                 info["chat_scan_completed"] = True
                 break
@@ -1679,8 +1756,23 @@ def _visit_profile(profile, idx, info):
         info["hwnd"] = None
         return "window_closed", f"window closed during chat scan (clicked {clicked})"
 
+    if timed_out or (_profile_time_up() and not info.get("chat_scan_completed")):
+        log(f"[{profile}] time cap of {PROFILE_MAX_SECONDS // 60} min reached before the work finished; "
+            f"closing this profile's window (chats done so far stay saved).")
+        close_profile_window(profile, info)
+        save_state(state)
+        return "timeout", f"time cap reached; clicked {clicked}"
+
     # 5) Final limit check (clicking Continue can bring the limit dialog back).
-    hit = _recheck_limit(hwnd, LIMIT_RECHECK_AFTER_CLICK_SECONDS if (clicked or dialog_seen) else 2)
+    # A limit dialog can appear up to LIMIT_RECHECK_AFTER_CLICK_SECONDS after a click. Count that time
+    # from the LAST click, not from the end of the scan (later chats already used up that time).
+    if dialog_seen:
+        recheck_wait = LIMIT_RECHECK_AFTER_CLICK_SECONDS
+    elif clicked and info.get("last_click_at"):
+        recheck_wait = max(2, LIMIT_RECHECK_AFTER_CLICK_SECONDS - (time.time() - info["last_click_at"]))
+    else:
+        recheck_wait = 2
+    hit = _recheck_limit(hwnd, recheck_wait)
     if hit:
         reset_at = record_limit(profile, info, hit)
         return "limited", f"resets about {reset_at:%m-%d %H:%M}; clicked {clicked}"
@@ -1696,6 +1788,8 @@ def _visit_profile(profile, idx, info):
 
 
 def visit_profile(profile, idx, info):
+    global _profile_deadline
+    _profile_deadline = time.time() + PROFILE_MAX_SECONDS
     try:
         return _visit_profile(profile, idx, info)
     except KeyboardInterrupt:
@@ -1777,6 +1871,7 @@ def _status_bn(info):
     return {
         "window_closed": "জানালা বন্ধ হয়ে গিয়েছিল",
         "unreadable": "পেজ লোড হয়নি",
+        "timeout": "সময়সীমা শেষ, জানালা বন্ধ করা হয়েছে",
         "launch_failed": "জানালা খোলেনি",
         "not_signed_in": "লগইন করা নেই",
         "error": "ত্রুটি হয়েছে",
@@ -1847,9 +1942,9 @@ def main():
         return
 
     log("=" * 64)
-    log(f"CHROME PROFILE OPENER v{TOOLKIT_VERSION} -- one profile at a time, one pass")
+    log(f"CHROME PROFILE OPENER v{TOOLKIT_VERSION} -- one profile at a time, one pass, comes back at reset times")
     log(f"Detected profiles={len(PLIST)} safe_cpu<={SAFE_CPU_PERCENT:.0f}% safe_ram<={SAFE_RAM_PERCENT:.0f}% "
-        f"page_load_patience={PAGE_LOAD_MAX_SECONDS}s")
+        f"page_load_patience={PAGE_LOAD_MAX_SECONDS}s per_profile_cap={PROFILE_MAX_SECONDS}s")
 
     state = load_state(PLIST)
     unfinished = [p for p in PLIST if not state[p]["pass_done"]]
