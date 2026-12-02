@@ -1,6 +1,11 @@
-# Section 2: Chrome Opener - notes (v3.0.0)
+# Section 2: Chrome Opener - notes (v3.0.1)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder. This section is independent of sections 1 and 3; never mix their files.
+
+## 3.0.1 changes
+- Continue/Try again selection no longer uses screen/display rectangles or window-size percentages as a validity filter; semantic UIA tree order/context is used.
+- User-input pause time is added back to the profile deadline, so the 5-minute budget measures automation time rather than time the owner intentionally paused it.
+- `CHAT_SCAN_REVISION` is 4 so old saved chat-scan state is not reused blindly after the selection logic change.
 
 ## History in one paragraph
 Until 2026-12-01 the repo had two near-identical openers: section 2 (v2.1.0, WITH memory: saved state, comes back at reset times, report) and section 4 (v1.0.2, "simple", built from the same code but WITHOUT memory, plus a per-profile time cap, maximized windows and a few fixes found in the owner's real logs). On 2026-12-02 the owner decided to merge them into ONE section (this one) taking the good features of both, and to keep only 3 sections in total (1, 2, 3). Section 4's folder was deleted (it stays in git history before the merge commit). Sections 1 and 3 were not part of this task and are untouched; the owner will work on section 3 later. In the same chat the owner also said NOT to work on the Enter-key problem of section 3 (it stays recorded in `../3-only-chrome-opener/NOTES.md`).
