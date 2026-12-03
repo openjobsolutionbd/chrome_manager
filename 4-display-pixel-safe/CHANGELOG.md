@@ -1,5 +1,9 @@
 # ৪. Display / Pixel Safe — পরিবর্তনের ইতিহাস
 
+## 4.1.4 — ২০২৬-১২-০৩
+- বাগ ফিক্স: যে profile-এ কোনো chat নেই, Claude সেখানে "No activity yet." লেখে। এটা ফাঁকা অবস্থা হিসেবে চেনা হতো না; লেখাটাকেই chat row ধরে চাপা হতো, ফলে ৯০ সেকেন্ড অপেক্ষা, scan ব্যর্থ ও window বন্ধ হতো (৪.১.৩-এর লগে Profile 1)। এখন "No activity yet" ফাঁকা chat তালিকা হিসেবে ready ধরা হয় এবং scan 0 chat নিয়ে সঙ্গে সঙ্গে সম্পূর্ণ হয়।
+- Real Windows/Chrome-এ যাচাই pending।
+
 ## 4.1.3 — ২০২৬-১২-০৩
 - বাগ ফিক্স: chat তালিকার টুলবার বাটন "Filter and group recents" chat row ধরে খোলা হতো; ফলে প্রতিবার ৯০ সেকেন্ড readiness অপেক্ষা নষ্ট হতো (লগে ৮টি profile-এ, মোট প্রায় ১২ মিনিট)। এখন "filter and group…" দিয়ে শুরু হওয়া নাম chat তালিকা থেকে বাদ।
 - Real Windows/Chrome-এ যাচাই pending।

@@ -47,7 +47,7 @@ jobs:
           expected = {
               "2-ten-profile-limit": "1.2.0",
               "3-auto-continue-limit": "3.0.2",
-              "4-display-pixel-safe": "4.1.3",
+              "4-display-pixel-safe": "4.1.4",
           }
           for folder, version in expected.items():
               source = (root / folder / "Chrome_Opener.py").read_text(encoding="utf-8")
@@ -74,6 +74,7 @@ jobs:
               assert forbidden not in section4, ("Section 4 still contains geometry filter:", forbidden)
           assert ".BoundingRectangle" not in section4
           assert "GetInvokePattern" in section4 and "GetSelectionItemPattern" in section4
+          assert '"no activity yet"' in section4, "empty chat list marker missing"
           print("Version identities and static UIA selection contracts are consistent.")
           PY
       - name: Exercise UIA selectors with synthetic accessibility trees
@@ -121,6 +122,7 @@ jobs:
               (Node("Recents", "TextControl"), 1),
               (Node("Search your activity", "EditControl"), 1),
               (Node("Filter and group recents", "ButtonControl"), 1),
+              (Node("No activity yet.", "TextControl"), 1),
               (Node("Saved conversation title", "ListItemControl"), 1),
               (Node("sugar free", "HyperlinkControl"), 1),
               (Node("2 minutes ago", "TextControl"), 1),

@@ -24,13 +24,14 @@ except ImportError:
     input("\nPress Enter to exit...")
     raise SystemExit(1)
 
-TOOLKIT_VERSION = "4.1.3"
+TOOLKIT_VERSION = "4.1.4"
 
 # ---------------------------------------------------------------------------
 # v4.1.0: independent display/pixel-safe development line based on Auto Continue + Limit.
 # v4.1.1: chat rows limited to the page Document subtree (Chrome toolbar/tab buttons were treated as chats).
 # v4.1.2: sidebar account/plan block, "Get apps and extensions" and the keyboard hint are not chats.
 # v4.1.3: the chat-list toolbar button "Filter and group recents" is not a chat.
+# v4.1.4: an empty chat list ("No activity yet.") is a ready, empty state, not a chat row.
 # ONE profile at a time:
 #   open profile -> read Claude through Windows UI Automation -> scan chats -> activate
 #   Continue / Try again -> detect limit -> save reset time -> close and resume later.
@@ -61,7 +62,7 @@ REPORT_FILE_NAME = "report.txt"
 JUNK_CHAT_TITLES = {"group and sort", "group by", "sort by", "upgrade",
                     "dismiss upgrade banner", "new from a template",
                     "get apps and extensions", "free", "\u00b7",
-                    "filter and group recents"}
+                    "filter and group recents", "no activity yet."}
 CHAT_ACTION_MISSING_LIMIT = 3     # message text but no button this many times -> stop re-checking that chat
 CHAT_PLACEHOLDER_TITLES = {"loading", "loading...", "loading\u2026"}  # a list row with only this name is Claude's placeholder, not a real chat
 CHAT_PLACEHOLDER_WAIT_TRIES = 3   # re-read the list this many times for a placeholder row to turn into a real title
@@ -1002,7 +1003,7 @@ def _wait_for_chat_list(hwnd, timeout=CHAT_LIST_LOAD_TIMEOUT_SECONDS, stable_rea
         empty_state = any(
             marker in name
             for name in names
-            for marker in ("no chats", "no conversations", "no results")
+            for marker in ("no chats", "no conversations", "no results", "no activity yet")
         )
         has_chat_rows = bool(_chat_entry_controls(hwnd, root, walked)) if page_identified else False
         conditions = {
@@ -1223,6 +1224,9 @@ def _is_non_chat_page_control(name, normalized, control_type):
     _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
     if not re.search(r"\w", name):
         return True  # punctuation only, for example the '\u00b7' between email and plan
+    if normalized.rstrip(". ") in ("no activity yet", "no chats yet", "no chats", "no conversations yet",
+                                    "no conversations", "no results"):
+        return True  # empty-list message of Claude's chat page, not a conversation
     if normalized.startswith("filter and group"):
         return True  # chat-list toolbar button ('Filter and group recents'), not a conversation
     if normalized.startswith("newest document available") or "press tab until focus enters" in normalized:

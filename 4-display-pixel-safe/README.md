@@ -1,4 +1,4 @@
-# ৪. Display / Pixel Safe — Chrome Opener (v4.1.3)
+# ৪. Display / Pixel Safe — Chrome Opener (v4.1.4)
 
 এটি Auto Continue + Limit workflow-এর একটি **সম্পূর্ণ আলাদা development copy**। লক্ষ্য হলো বিভিন্ন monitor size, resolution এবং Windows scaling/DPI-তে UI Automation target selection যেন manually calculated screen pixel position-এর ওপর নির্ভর না করে।
 
@@ -16,7 +16,7 @@
 - Main chat-list boundary শনাক্ত করা না গেলে sidebar বা open-conversation text-কে chat row ধরে নেয় না; scan fail-closed করে।
 
 ## Files and version
-- Script: **4.1.3** — Chrome_Opener.py
+- Script: **4.1.4** — Chrome_Opener.py
 - Browser Extension: নেই
 - Chrome_Opener_Shut_Down.py — Section 4-এর নিজস্ব shutdown helper
 - VERSION.md, README.md, CHANGELOG.md, NOTES.md — Section 4-এর নিজস্ব version record
