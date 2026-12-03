@@ -61,13 +61,13 @@ REPORT_FILE_NAME = "report.txt"
 # Names that earlier versions mistook for chats (buttons); removed from the saved state.
 JUNK_CHAT_TITLES = {"group and sort", "group by", "sort by", "upgrade",
                     "dismiss upgrade banner", "new from a template",
-                    "get apps and extensions", "free", "\u00b7",
+                    "get apps and extensions", "free", "·",
                     "filter and group recents", "no activity yet."}
 CHAT_ACTION_MISSING_LIMIT = 3     # message text but no button this many times -> stop re-checking that chat
-CHAT_PLACEHOLDER_TITLES = {"loading", "loading...", "loading\u2026"}  # a list row with only this name is Claude's placeholder, not a real chat
+CHAT_PLACEHOLDER_TITLES = {"loading", "loading...", "loading…"}  # a list row with only this name is Claude's placeholder, not a real chat
 CHAT_PLACEHOLDER_WAIT_TRIES = 3   # re-read the list this many times for a placeholder row to turn into a real title
 CHAT_PLACEHOLDER_WAIT_SECONDS = 2  # pause between those re-reads (about 6s in total, once per scan)
-USER_IDLE_RESUME_SECONDS = 3   # you touch mouse/keyboard -> script pauses; resumes after this many quiet seconds
+USER_IDLE_RESUME_SECONDS = 7   # you touch mouse/keyboard -> script pauses; resumes after this many quiet seconds
 
 # Usage-limit phrases. "usage ran out" was REMOVED in v2.0.0: the old paused-chat banner
 # "Paused when your free usage ran out" is shown in old chats and is not a current limit.
@@ -1223,7 +1223,7 @@ def _is_non_chat_page_control(name, normalized, control_type):
     _PLAN_LABELS = ("free", "pro", "max", "team", "enterprise")
     _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
     if not re.search(r"\w", name):
-        return True  # punctuation only, for example the '\u00b7' between email and plan
+        return True  # punctuation only, for example the '·' between email and plan
     if normalized.rstrip(". ") in ("no activity yet", "no chats yet", "no chats", "no conversations yet",
                                     "no conversations", "no results"):
         return True  # empty-list message of Claude's chat page, not a conversation
@@ -1231,12 +1231,12 @@ def _is_non_chat_page_control(name, normalized, control_type):
         return True  # chat-list toolbar button ('Filter and group recents'), not a conversation
     if normalized.startswith("newest document available") or "press tab until focus enters" in normalized:
         return True
-    parts = [part.strip() for part in re.split(r"\s*[\u00b7\u2022]\s*", normalized) if part.strip()]
+    parts = [part.strip() for part in re.split(r"\s*[·•]\s*", normalized) if part.strip()]
     if len(parts) > 1 and parts[-1] in _PLAN_LABELS and control_type not in ("ListItemControl", "HyperlinkControl"):
-        return True  # 'name \u00b7 Free' account/plan button
+        return True  # 'name · Free' account/plan button
     if _EMAIL_RE.fullmatch(parts[0] if parts else normalized) and len(parts) <= 2 and (
             len(parts) == 1 or parts[1] in _PLAN_LABELS):
-        return True  # the account email on its own, or 'email \u00b7 plan'
+        return True  # the account email on its own, or 'email · plan'
     words = normalized.split()
     if normalized in _PLAN_LABELS and control_type not in ("ListItemControl", "HyperlinkControl"):
         return True  # the plan label on its own ('Free')
