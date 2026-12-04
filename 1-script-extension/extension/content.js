@@ -14,6 +14,19 @@
     }
   } catch (e) {}
 
+  // A chat tab opened by the main tab has "&child=<number>-<total>" in its address.
+  let CHILD = null;
+  try {
+    const c = location.hash.match(/child=(\d+)-(\d+)/);
+    if (c) {
+      CHILD = { i: +c[1], n: +c[2] };
+      sessionStorage.setItem("clc_child", c[1] + "-" + c[2]);
+    } else {
+      const m = (sessionStorage.getItem("clc_child") || "").match(/^(\d+)-(\d+)$/);
+      if (m) CHILD = { i: +m[1], n: +m[2] };
+    }
+  } catch (e) {}
+
   // waiting is done by the background script (page timers are slowed in covered windows)
   const sleep = (ms) => {
     try {
@@ -200,7 +213,7 @@
     return null;
   }
 
-  if (PROFILE) {
+  if (PROFILE && !CHILD) {
     (async () => {
       // no waiting for the page to load: a slow page must not look like a missing extension
       for (;;) {
@@ -265,6 +278,8 @@
     maxLoad: 90000,       // slow internet: wait up to this long for a page to load
     loadNoTitle: 20000,   // chat title never changed: accept the page as loaded after this long
     afterLoaded: 1000,    // page loaded -> look for Continue
+    afterContinueTab: 3000, // chat tab: Continue clicked -> check once more, then report
+    maxTabs: 240000,      // main tab: wait this long for all chat tabs to finish
   };
 
   // the walk could not go on: write it to the log and give launcher.py the reason
@@ -286,24 +301,34 @@
     await waitListLoaded();
     const hrefs = [...new Set(chatLinks().map((a) => a.getAttribute("href")))].slice(0, 20);
     log(`found ${hrefs.length} chats`);
-    for (let i = 0; i < hrefs.length; i++) {
-      if (limitShown()) return "limit";
-      const last = i === hrefs.length - 1;
-      const tag = `chat ${i + 1}/${hrefs.length}`;
-      const findLink = () => chatLinks().find((x) => x.getAttribute("href") === hrefs[i]);
-      let a = await waitFor(findLink, 60000);
-      if (!a) {
-        if (!(await openList())) return stop("could not open the chat list");
-        await sleep(T.list);
-        a = await waitFor(findLink, 60000);
-      }
-      if (!a) {
-        log(`${tag}: link not found, skipped`);
-        continue;
-      }
+    if (!hrefs.length) {
+      log("walk finished");
+      return "ok";
+    }
+    // every chat gets its own new tab beside this one; they all open at once and stay open
+    const opened = await chrome.runtime.sendMessage({ type: "openChats", profile: PROFILE, hrefs }).catch(() => 0);
+    if (!opened) return stop("could not open the chat tabs");
+    log(`opened ${opened} chat tabs`);
+    const t0 = Date.now();
+    let st = { total: opened, done: 0 };
+    while (Date.now() - t0 < T.maxTabs) {
+      await sleep(2000);
+      st = (await chrome.runtime.sendMessage({ type: "chatsStatus" }).catch(() => null)) || st;
+      if (st.done >= st.total) break;
+    }
+    if (st.done < st.total) return stop(`${st.total - st.done} of ${st.total} chat tabs did not finish in ${Math.round(T.maxTabs / 1000)} s`);
+    log("walk finished");
+    return "ok";
+  }
+
+  // ---------- a chat tab: wait until the chat has loaded, click Continue, report to the main tab ----------
+  async function chatTab() {
+    walking = true; // the watcher must not click Continue at the same time
+    const tag = `chat ${CHILD.i}/${CHILD.n}`;
+    let status = "ok";
+    try {
       const titleBefore = document.title;
       const tLoad = Date.now();
-      a.click();
       const loaded = await waitChatLoaded(titleBefore);
       log(`${tag}: ${loaded ? "loaded" : "NOT loaded"} after ${Math.round((Date.now() - tLoad) / 1000)} s`);
       await sleep(T.afterLoaded);
@@ -311,27 +336,29 @@
       if (b) {
         press(b);
         lastContinueClick = Date.now();
-        await sleep(last ? 3000 : T.afterContinue);
+        await sleep(T.afterContinueTab);
         const again = findContinue();
         if (again) {
           press(again);
           log(`${tag}: Continue clicked, was still there, clicked again`);
-          await sleep(3000);
+          await sleep(T.afterContinueTab);
         } else {
           log(`${tag}: Continue clicked`);
         }
       } else {
         log(`${tag}: no Continue button`);
       }
-      if (last) break; // Python waits WAIT_AFTER_CLICKS (3 s), then closes
-      if (!(await openList())) return stop("could not open the chat list");
-      await sleep(T.list);
+    } catch (e) {
+      status = "ERROR: " + e;
+      log(`${tag}: ERROR ${e}`);
     }
-    log("walk finished");
-    return "ok";
+    walking = false;
+    send({ type: "chatDone", status });
   }
 
-  if (location.pathname === "/new" || location.pathname === "/") {
+  if (CHILD) {
+    chatTab();
+  } else if (location.pathname === "/new" || location.pathname === "/") {
     chrome.runtime.sendMessage({ type: "shouldScan" }, (yes) => {
       if (yes)
         walk()
