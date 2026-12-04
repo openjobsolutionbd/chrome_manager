@@ -1,4 +1,4 @@
-# Section 1: Claude Limit Closer - notes (extension v1.7, launcher.py v1.3.1)
+# Section 1: Claude Limit Closer - notes (extension v1.7, launcher.py v1.3.2)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
@@ -17,7 +17,7 @@ continues paused chats, and closes each profile when the free limit is hit.
 2. Chat list: wait 3.25 s (first) / 2.5 s (later) -> click a chat (max 20 chats, in order).
 3. Chat opened -> stay until it has loaded (title changed + page text unchanged for 3 s; up to 90 s; slow internet) -> wait 1 s -> click "Continue" (up to 12 s search). Load time of every chat is written to the log.
 4. After Continue -> wait 6.75 s -> click "View all" again -> next chat.
-5. Last chat done -> launcher waits 10 s -> tells extension to close Chrome.
+5. Last chat done -> launcher waits 3 s (`WAIT_AFTER_CLICKS`) -> tells extension to close Chrome.
 Limit message seen at any time -> close the profile's windows immediately (only in a tab opened by launcher.py, i.e. one that has a profile name, and only if launcher.py answered).
 The walk ends with a status (`ok` / `limit` / reason it stopped / `not-started: ...`) that is sent with every ping; launcher.py logs `PROBLEM:` for anything but ok/limit.
 Waiting is done by background.js (covered windows slow down page timers).
@@ -44,12 +44,12 @@ First test with `BATCH_SIZE = 2` in launcher.py, then send `launcher.log` for re
   - `launcher.bat` tries `py`, then `python`.
   - launcher.py answers only requests with header `X-CLC: 1` (sent by background.js); OPTIONS and no-header requests get 403; no CORS header. Extension and launcher must be updated together.
   - Whole-page text is read once per second only when the page changed (5 s when idle).
-- Known, NOT fixed yet: (a) page reload in the middle of a walk: the walk is not resumed; it is reported as `PROBLEM: not-started: page is ...` and the remaining chats are skipped; (b) logged-out profile is reported as `PROBLEM` (not counted as closed) but still closes after 10 s; (c) English only ("View all", limit text): other languages need the real page texts first, not guessed.
+- Known, NOT fixed yet: (a) page reload in the middle of a walk: the walk is not resumed; it is reported as `PROBLEM: not-started: page is ...` and the remaining chats are skipped; (b) logged-out profile is reported as `PROBLEM` (not counted as closed) but still closes after 3 s; (c) English only ("View all", limit text): other languages need the real page texts first, not guessed.
 - Covered windows (10 at once) may run slowly; check the log.
 
 ## Owner's rules for this section (said in chat)
 - Profiles opened one at a time, maximized, in front. Batches of 10, no rounds.
-- Limit message seen -> close that profile at once. No limit -> all clicks done, wait 10 s, close.
+- Limit message seen -> close that profile at once. No limit -> all clicks done, wait 3 s (owner changed 10 -> 3 on 2026-12-04), close.
 - No extension popup / log UI. All logs in ONE file (`launcher.log`) that the owner can show to Claude.
 - Send only changed files, not the whole zip. Final package name: ClaudeLimitCloser-vX.Y.zip.
 - Extension is installed by hand, once per profile (owner decided 2026-11-27). Do NOT build auto-loading from one folder.
