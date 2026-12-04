@@ -22,6 +22,7 @@ Read the relevant section NOTES.md before changing that version.
 - No lectures. Say only what blocks what the owner wants and what the owner must do to remove it. Verify with evidence before advising.
 - Propose extras first; do not build them before the owner agrees.
 - The repo is the main handoff source: it must hold everything another session needs.
+- After a merge, tell the owner with a green check mark next to the word merge, e.g. "মার্জ ✅ (PR #N)". Use the check mark only when the merge really happened.
 
 ## Working together
 1. Start from current main and read this file, then the NOTES.md of the section being changed.
