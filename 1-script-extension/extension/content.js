@@ -35,16 +35,49 @@
   let walkDone = false;
   let limitSent = false;
   let walking = false;
+  let walkStatus = ""; // "ok" / "limit" / the reason the walk did not finish; sent to launcher.py
 
   // ---------- limit message (reset time) ----------
+  // Real page text: "You are out of free messages until tomorrow at 12:50 AM".
+  // It counts only when it is a short block of its own that STARTS with that sentence.
+  // The same words inside a chat message, a code block or the typing box are NOT a limit.
+  const clean = (v) => String(v || "").replace(/[\u200b-\u200d\u2060\u00ad\ufeff]/g, "").replace(/\s+/g, " ").trim();
+  const LIMIT_ANY = [
+    /out of (free )?messages.{0,60}?(until|resets?).{0,40}?\d/i,
+    /(usage )?limit (reached|resets?)\s*(at|in)\s*\d/i,
+  ];
+  const LIMIT_BANNER = [
+    /^(you are |you're |you\u2019re |you have )?out of (free )?messages.{0,60}?(until|resets?).{0,40}?\d/i,
+    /^(usage )?limit (reached|resets?)\s*(at|in)\s*\d/i,
+  ];
+  const CHAT_TEXT = '[data-testid="user-message"], .font-claude-response, .font-claude-message, [data-is-streaming], pre, code, textarea, [contenteditable="true"]';
+  let lastBannerScan = 0, lastBanner = null, ignoredLogged = 0, ignoredLast = 0;
+  function findBanner() {
+    for (const el of document.body.querySelectorAll("*")) {
+      const raw = el.textContent;
+      if (!raw || raw.length > 300) continue;
+      const t = clean(raw);
+      const re = LIMIT_BANNER.find((r) => r.test(t));
+      if (re && shown(el) && !el.closest(CHAT_TEXT)) return t.match(re)[0].slice(0, 150);
+    }
+    return null;
+  }
   function limitLine() {
     if (!document.body) return null;
-    const text = (document.body.innerText || "").replace(/[\u200b-\u200d\u2060\u00ad\ufeff]/g, "").replace(/\s+/g, " ");
-    // real page text: "You are out of free messages until tomorrow at 12:50 AM"
-    const m =
-      text.match(/out of (free )?messages.{0,60}?(until|resets?).{0,40}?\d/i) ||
-      text.match(/(usage )?limit (reached|resets?)\s*(at|in)\s*\d/i);
-    return m ? m[0].slice(0, 150) : null;
+    const text = clean(document.body.innerText);
+    const re = LIMIT_ANY.find((r) => r.test(text));
+    if (!re) return null;
+    if (Date.now() - lastBannerScan >= 4000) {
+      // the full search is heavy: at most once per 4 seconds
+      lastBannerScan = Date.now();
+      lastBanner = findBanner();
+      if (!lastBanner && ignoredLogged < 3 && Date.now() - ignoredLast > 30000) {
+        ignoredLogged++;
+        ignoredLast = Date.now();
+        log("limit-like text seen but it is not a banner (inside a chat?), ignored: " + text.match(re)[0].slice(0, 100));
+      }
+    }
+    return lastBanner;
   }
   const limitShown = () => !!limitLine();
 
@@ -124,7 +157,8 @@
         if (line) {
           if (!limitSent) {
             limitSent = true;
-            send({ type: "limit", profile: PROFILE, line: line.slice(0, 120) });
+            // only a tab opened by launcher.py (it has a profile name) may close Chrome
+            if (PROFILE) send({ type: "limit", profile: PROFILE, line: line.slice(0, 120) });
           }
           continue;
         }
@@ -153,10 +187,9 @@
 
   if (PROFILE) {
     (async () => {
-      if (document.readyState !== "complete")
-        await new Promise((r) => window.addEventListener("load", r, { once: true }));
+      // no waiting for the page to load: a slow page must not look like a missing extension
       for (;;) {
-        send({ type: "ping", profile: PROFILE, done: walkDone });
+        send({ type: "ping", profile: PROFILE, done: walkDone, status: walkStatus });
         await sleep(2000);
       }
     })();
@@ -219,27 +252,33 @@
     afterLoaded: 1000,    // page loaded -> look for Continue
   };
 
+  // the walk could not go on: write it to the log and give launcher.py the reason
+  function stop(why) {
+    log("STOP: " + why);
+    return "STOP: " + why;
+  }
+
   async function walk() {
     walking = true;
     send({ type: "maximize" });
     log(`walk started (extension v${chrome.runtime.getManifest().version})`);
     await waitFor(() => document.readyState === "complete" && viewAll(), 90000);
-    if (!viewAll()) return log("STOP: 'View all' not found (not loaded, or not logged in)");
+    if (!viewAll()) return stop("'View all' not found (not loaded, or not logged in)");
     await sleep(T.beforeViewAll);
-    if (limitShown()) return;
-    if (!(await openList())) return log("STOP: could not open the chat list");
+    if (limitShown()) return "limit";
+    if (!(await openList())) return stop("could not open the chat list");
     await sleep(T.firstList);
     await waitListLoaded();
     const hrefs = [...new Set(chatLinks().map((a) => a.getAttribute("href")))].slice(0, 20);
     log(`found ${hrefs.length} chats`);
     for (let i = 0; i < hrefs.length; i++) {
-      if (limitShown()) return;
+      if (limitShown()) return "limit";
       const last = i === hrefs.length - 1;
       const tag = `chat ${i + 1}/${hrefs.length}`;
       const findLink = () => chatLinks().find((x) => x.getAttribute("href") === hrefs[i]);
       let a = await waitFor(findLink, 60000);
       if (!a) {
-        if (!(await openList())) return log("STOP: could not open the chat list");
+        if (!(await openList())) return stop("could not open the chat list");
         await sleep(T.list);
         a = await waitFor(findLink, 60000);
       }
@@ -270,24 +309,30 @@
         log(`${tag}: no Continue button`);
       }
       if (last) break; // Python waits 10 seconds, then closes
-      if (!(await openList())) return log("STOP: could not open the chat list");
+      if (!(await openList())) return stop("could not open the chat list");
       await sleep(T.list);
     }
     log("walk finished");
+    return "ok";
   }
 
   if (location.pathname === "/new" || location.pathname === "/") {
     chrome.runtime.sendMessage({ type: "shouldScan" }, (yes) => {
       if (yes)
         walk()
-          .catch((e) => log("ERROR: " + e))
+          .then((st) => { walkStatus = st; })
+          .catch((e) => { walkStatus = "ERROR: " + e; log("ERROR: " + e); })
           .finally(() => {
             walking = false;
             walkDone = true;
           });
-      else walkDone = true;
+      else {
+        walkStatus = "ok";
+        walkDone = true;
+      }
     });
   } else {
+    walkStatus = "not-started: page is " + location.pathname + " (not logged in?)";
     walkDone = true;
   }
 })();

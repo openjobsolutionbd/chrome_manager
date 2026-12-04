@@ -6,7 +6,7 @@
 
 | # | Version | কী করে | Current version |
 |---|---|---|---|
-| ১ | [Script + Browser Extension](1-script-extension/README.md) | ১০টি করে profile, chat Continue/Try again, limit হলে Chrome close | Script/Launcher **1.2.1** · Extension **1.5** |
+| ১ | [Script + Browser Extension](1-script-extension/README.md) | ১০টি করে profile, chat Continue/Try again, limit হলে Chrome close | Script/Launcher **1.3.0** · Extension **1.6** |
 | ২ | [10 Profile + Limit](2-ten-profile-limit/README.md) | ১০টি profile এক batch-এ, batch শেষ হলে পরের batch, limit detection | Script **1.2.0** |
 | ৩ | [Auto Continue + Limit](3-auto-continue-limit/README.md) | এক profile করে, chat scan, Continue/Try again, limit ও reset memory | Script **3.0.2** |
 | ৪ | [Display / Pixel Safe](4-display-pixel-safe/README.md) | UIA structural matching; pixel/monitor geometry দিয়ে target বাছাই নয় | Script **4.1.4** |

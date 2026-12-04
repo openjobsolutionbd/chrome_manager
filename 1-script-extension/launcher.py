@@ -1,4 +1,4 @@
-# launcher.py (v1.2.1)  -  opens Chrome profiles in batches of 10.
+# launcher.py (v1.3.0)  -  opens Chrome profiles in batches of 10.
 # The extension (claude_limit_closer) does the clicking and closes Chrome when
 # the limit message shows. This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -10,7 +10,7 @@ from urllib.parse import urlparse, parse_qs, quote
 BATCH_SIZE = 10            # profiles opened together
 WAIT_AFTER_CLICKS = 10     # all chats / Continue clicks finished -> wait 10 seconds -> close
 LAUNCH_GAP = 4             # seconds between opening two profiles
-NO_EXTENSION_SECONDS = 120 # profile never answered = extension missing
+NO_EXTENSION_SECONDS = 180 # profile never answered = extension missing (or a very slow page)
 PROFILE_MAX_SECONDS = 15 * 60
 BATCH_MAX_SECONDS = 25 * 60
 PORT = 8765
@@ -20,6 +20,7 @@ LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "launcher.lo
 # ------------------------------------------
 
 state = {}
+current_batch = set()   # profiles of the batch that is running now
 lock = threading.Lock()
 
 
@@ -47,24 +48,38 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/log":
                 log(p, (q.get("msg") or [""])[0])
                 reply = "ok"
-            elif s and not s["finished"]:
-                if u.path == "/limit":
+            elif s and u.path == "/limit":
+                if not s["finished"] or s["result"] == "no extension":
                     s["finished"] = True
                     s["result"] = "limit"
                     log(p, "LIMIT reached, Chrome closed itself. Text seen: " + (q.get("line") or [""])[0])
-                    reply = "ok"
-                elif u.path == "/ping":
-                    now = time.time()
+                reply = "ok"
+            elif s and u.path == "/ping":
+                now = time.time()
+                if s["finished"] and s["result"] == "no extension" and p in current_batch:
+                    # very slow start: the extension answered after we gave up -> carry on
+                    s["finished"] = False
+                    s["result"] = None
+                    log(p, "extension answered late - continuing")
+                if s["finished"]:
+                    reply = "close"  # launcher is finished with this profile: its window must go
+                else:
                     if s["hello"] is None:
                         s["hello"] = now
                         log(p, "page loaded")
                     done = (q.get("done") or ["0"])[0] == "1"
                     if done and s.get("done_at") is None:
                         s["done_at"] = now
+                        s["status"] = (q.get("status") or [""])[0]
                     if (s.get("done_at") and now - s["done_at"] >= WAIT_AFTER_CLICKS) or now - s["hello"] >= PROFILE_MAX_SECONDS:
                         s["finished"] = True
-                        s["result"] = "closed"
-                        log(p, "no limit -> closing")
+                        status = s.get("status") or ""
+                        if status in ("", "ok", "limit"):
+                            s["result"] = "closed"
+                            log(p, "no limit -> closing")
+                        else:
+                            s["result"] = "problem"
+                            log(p, f"PROBLEM: {status} -> closing anyway")
                         reply = "close"
         self.send_response(200)
         self.send_header("Content-Type", "text/plain")
@@ -151,6 +166,18 @@ def check_extensions(profiles):
     return bool(old or missing)
 
 
+def close_leftover_chrome():
+    """A profile that never answered, or ran out of time, still has its window open, and only
+    Chrome itself can close it. Every profile of this batch is finished by now, so ask Chrome to
+    close its windows (a normal close, nothing is killed by force)."""
+    log("", "closing leftover Chrome windows of this batch (normal close, not forced)")
+    try:
+        subprocess.run(["taskkill", "/IM", "chrome.exe"], capture_output=True, timeout=30)
+    except Exception as e:
+        log("", f"could not close the leftover Chrome windows: {e}")
+    time.sleep(10)
+
+
 def launch(chrome, p):
     subprocess.Popen([
         chrome,
@@ -181,6 +208,8 @@ def main():
         n += 1
         log("", f"--- batch {n}: {', '.join(batch)}")
         with lock:
+            current_batch.clear()
+            current_batch.update(batch)
             for p in batch:
                 state[p] = {"hello": None, "finished": False, "result": None}
         t0 = time.time()
@@ -197,17 +226,30 @@ def main():
                     if not s["finished"] and s["hello"] is None and now - s["launched"] > NO_EXTENSION_SECONDS:
                         s["finished"] = True
                         s["result"] = "no extension"
-                        log(p, "extension did not answer - is it installed in this profile?")
+                        log(p, f"no answer from the extension after {NO_EXTENSION_SECONDS} s - not installed in this profile, or the page is very slow")
                 all_done = all(state[p]["finished"] for p in batch)
             if all_done or now - t0 > BATCH_MAX_SECONDS:
                 break
+        with lock:
+            for p in batch:
+                s = state[p]
+                if not s["finished"]:
+                    s["finished"] = True
+                    s["result"] = "timeout"
+                    log(p, "TIMEOUT: the batch took too long, this profile did not finish")
+            current_batch.clear()
         for p in batch:
-            results[p] = state[p]["result"] or "timeout"
+            results[p] = state[p]["result"]
+        if any(results[p] in ("timeout", "no extension") for p in batch):
+            close_leftover_chrome()
         time.sleep(5)
     summary = {}
     for r in results.values():
         summary[r] = summary.get(r, 0) + 1
     log("", f"===== FINISHED: {summary} =====")
+    bad = [p for p, r in results.items() if r in ("problem", "no extension", "timeout")]
+    if bad:
+        log("", f"CHECK these profiles (see the lines above): {', '.join(bad)}")
 
 
 if __name__ == "__main__":

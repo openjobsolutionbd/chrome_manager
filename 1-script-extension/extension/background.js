@@ -34,14 +34,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return;
   }
   if (msg.type === "limit") {
-    (msg.profile
-      ? call(`/limit?profile=${q(msg.profile)}&line=${q(msg.line)}`)
-      : Promise.resolve()
-    ).finally(closeAll);
+    // close only when launcher.py answered: no launcher = a hand-opened Chrome, leave it alone
+    if (msg.profile)
+      call(`/limit?profile=${q(msg.profile)}&line=${q(msg.line)}`).then((t) => {
+        if (t !== "") closeAll();
+      });
     return;
   }
   if (msg.type === "ping") {
-    call(`/ping?profile=${q(msg.profile)}&done=${msg.done ? 1 : 0}`).then((t) => {
+    call(`/ping?profile=${q(msg.profile)}&done=${msg.done ? 1 : 0}&status=${q(msg.status)}`).then((t) => {
       if (t === "close") closeAll();
     });
     return;
