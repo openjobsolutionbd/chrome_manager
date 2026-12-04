@@ -47,6 +47,23 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     });
     return;
   }
+  // open every chat in its own tab, all at once, behind the first tab
+  if (msg.type === "openTabs" && winId != null) {
+    Promise.all(
+      msg.urls.map((url) => chrome.tabs.create({ windowId: winId, url, active: false }).then(() => 1, () => 0))
+    ).then((r) => sendResponse(r.reduce((a, b) => a + b, 0)));
+    return true;
+  }
+  // one key per chat tab, so tabs finishing at the same moment do not overwrite each other
+  if (msg.type === "jobDone") {
+    chrome.storage.session.set({ [`job_${msg.run}_${msg.n}`]: true });
+    return;
+  }
+  if (msg.type === "jobCount") {
+    const keys = Array.from({ length: msg.total }, (_, i) => `job_${msg.run}_${i + 1}`);
+    chrome.storage.session.get(keys).then((d) => sendResponse(Object.keys(d).length));
+    return true;
+  }
   if (msg.type === "shouldScan" && winId != null) {
     chrome.storage.session.get("scanned").then((d) => {
       const scanned = d.scanned || {};

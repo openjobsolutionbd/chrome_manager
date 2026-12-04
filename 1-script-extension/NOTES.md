@@ -1,4 +1,4 @@
-# Section 1: Claude Limit Closer - notes (extension v1.7, launcher.py v1.3.4)
+# Section 1: Claude Limit Closer - notes (extension v1.8, launcher.py v1.4.0)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
@@ -12,12 +12,11 @@ continues paused chats, and closes each profile when the free limit is hit.
 - `launcher.py` does everything else: opens profiles (10 at a time, then the next 10,
   no rounds), keeps time, writes `launcher.log` (one file), starts the next batch.
 
-## Extension flow (timings measured from the owner's video)
-1. Page fully loaded -> wait 2.7 s -> click "View all".
-2. Chat list: wait 3.25 s (first) / 2.5 s (later) -> click a chat (max 20 chats, in order).
-3. Chat opened -> stay until it has loaded (title changed + page text unchanged for 3 s; up to 90 s; slow internet) -> wait 1 s -> click "Continue" (up to 12 s search). Load time of every chat is written to the log.
-4. After Continue -> wait 6.75 s -> click "View all" again -> next chat.
-5. Last chat done -> launcher waits 3 s (`WAIT_AFTER_CLICKS`) -> tells extension to close Chrome.
+## Extension flow (1.8)
+1. First tab: page fully loaded -> wait 2.7 s -> click "View all" -> chat list: wait 3.25 s and until the list is stable.
+2. All listed chats (max 20) are opened AT ONCE, each in its own background tab (`openTabs` in background.js). The address carries `#cm=<profile>&job=<run>.<n>.<total>`.
+3. Each chat tab: wait until loaded (up to 90 s) -> 1 s -> "Continue" (up to 12 s search) -> after the click 6.75 s, click again if still there -> report `jobDone`. Chat tabs do not ping the launcher; they stay open.
+4. First tab waits until all tabs reported (max 180 s, else `PROBLEM:`) -> launcher waits 3 s (`WAIT_AFTER_CLICKS`) -> extension closes all windows of the profile.
 Limit message seen at any time -> close the profile's windows immediately (only in a tab opened by launcher.py, i.e. one that has a profile name, and only if launcher.py answered).
 The walk ends with a status (`ok` / `limit` / reason it stopped / `not-started: ...`) that is sent with every ping; launcher.py logs `PROBLEM:` for anything but ok/limit.
 Waiting is done by background.js (covered windows slow down page timers).
@@ -55,7 +54,8 @@ First test with `BATCH_SIZE = 2` in launcher.py, then send `launcher.log` for re
 - Extension must be installed by hand in each profile (Load unpacked, same folder). Profiles without it wait 180 s and show "no answer from the extension". Use `PROFILES` in launcher.py to run only the profiles that have it.
 
 ## Owner's rules for this section (said in chat)
-- Profiles opened one at a time, maximized, in front. Batches of 10, no rounds.
+- (2026-12-04) Open every chat in a new tab, all at once. After a chat is checked its tab stays open. Gap between opening profiles: 2 s.
+- Profiles launched one after another (2 s apart), maximized, in front. Batches of 10, no rounds.
 - Limit message seen -> close that profile at once. No limit -> all clicks done, wait 3 s (owner changed 10 -> 3 on 2026-12-04), close.
 - No extension popup / log UI. All logs in ONE file (`launcher.log`) that the owner can show to Claude.
 - Send only changed files, not the whole zip. Final package name: ClaudeLimitCloser-vX.Y.zip.
@@ -75,3 +75,7 @@ First test with `BATCH_SIZE = 2` in launcher.py, then send `launcher.log` for re
 - Slow internet (v1.3): the walk waits for every chat and the chat list to load (up to 90 s); load times are logged ("loaded after N s").
 - Open: a profile has a 15-minute cap in launcher.py (`PROFILE_MAX_SECONDS`); with very slow internet a profile may be closed before all chats are done. Owner has not asked to change it.
 - Next check: owner runs `launcher.bat` with `BATCH_SIZE = 2` and sends `launcher.log`.
+
+## 1.8 test status
+- Tested in real Chromium on Linux with the real extension + real launcher request handler against FAKE claude.ai pages: 4 and 20 chats (all clicked), limit in one chat (profile closed at once), 0 chats. Not tested on real claude.ai: whether background (hidden) tabs render the chat and the Continue bar, whether many Continues at once are accepted, and RAM use with 10 profiles. Next: run with `BATCH_SIZE = 2` and read `launcher.log`.
+- Owner's 1.7 log (2026-12-04): profiles listed 1-4 chats each. In one chat "no Continue button" was logged and the watcher clicked "continue" 2 s later: the button can appear later than the 12 s search.
