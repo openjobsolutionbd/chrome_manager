@@ -1,4 +1,4 @@
-# launcher.py (v1.3.3)  -  opens Chrome profiles in batches of 10.
+# launcher.py (v1.3.4)  -  opens Chrome profiles in batches of 10.
 # The extension (claude_limit_closer) does the clicking and closes Chrome when
 # the limit message shows. This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -150,6 +150,16 @@ def enabled_extension_names(profile):
             read_ok = True
             for ext in (data.get("extensions", {}).get("settings", {}) or {}).values():
                 name = (ext.get("manifest") or {}).get("name")
+                if not name and ext.get("path"):
+                    # an unpacked ("Load unpacked") extension has no stored manifest, only its folder
+                    try:
+                        folder = ext["path"]
+                        if not os.path.isabs(folder):
+                            folder = os.path.join(chrome_data_dir(), profile, folder)
+                        with open(os.path.join(folder, "manifest.json"), encoding="utf-8") as mf:
+                            name = json.load(mf).get("name")
+                    except Exception:
+                        name = None
                 if name and ext.get("state", 1) != 0 and not ext.get("disable_reasons"):
                     names.add(name)
         except Exception:
