@@ -6,7 +6,7 @@
 Owner-কে সহজ বাংলায় সংক্ষেপে বলতে হবে। আগে যাচাই, তারপর সিদ্ধান্ত; অনুমানকে নিশ্চিত তথ্য হিসেবে বলা যাবে না।
 
 ## Repo layout: four independent versions
-- 1-script-extension/ - Section 1: Python launcher + Chrome Browser Extension. Launcher 1.2.1; Extension 1.5.
+- 1-script-extension/ - Section 1: Python launcher + Chrome Browser Extension. Launcher 1.3.0; Extension 1.6.
 - 2-ten-profile-limit/ - Section 2: Python tool that opens profiles in batches of 10, watches the free-limit message, and does not enter chats or click Continue.
 - 3-auto-continue-limit/ - Section 3: Python/UI Automation tool; one profile at a time, chat scan, Continue/Try again, limit detection and reset memory. Current version 3.0.2.
 - 4-display-pixel-safe/ - Section 4: independent Python/UI Automation line focused on structural target selection across display sizes, resolutions and DPI. Current version 4.1.1.

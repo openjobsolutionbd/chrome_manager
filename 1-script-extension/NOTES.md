@@ -1,4 +1,4 @@
-# Section 1: Claude Limit Closer - notes (extension v1.5, launcher.py v1.2.1)
+# Section 1: Claude Limit Closer - notes (extension v1.6, launcher.py v1.3.0)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
@@ -18,12 +18,13 @@ continues paused chats, and closes each profile when the free limit is hit.
 3. Chat opened -> stay until it has loaded (title changed + page text unchanged for 3 s; up to 90 s; slow internet) -> wait 1 s -> click "Continue" (up to 12 s search). Load time of every chat is written to the log.
 4. After Continue -> wait 6.75 s -> click "View all" again -> next chat.
 5. Last chat done -> launcher waits 10 s -> tells extension to close Chrome.
-Limit message seen at any time -> close the profile's windows immediately.
+Limit message seen at any time -> close the profile's windows immediately (only in a tab opened by launcher.py, i.e. one that has a profile name, and only if launcher.py answered).
+The walk ends with a status (`ok` / `limit` / reason it stopped / `not-started: ...`) that is sent with every ping; launcher.py logs `PROBLEM:` for anything but ok/limit.
 Waiting is done by background.js (covered windows slow down page timers).
 
 ## How the two talk
 Launcher opens `https://claude.ai/new#cm=<profile>`; the extension reads the profile
-name from the address and talks to `http://127.0.0.1:8765` (/ping, /limit, /log).
+name from the address and talks to `http://127.0.0.1:8765` (/ping, /limit, /log). /ping carries `done` and `status`. A profile that launcher.py already finished and that still pings gets `close`; a profile marked "no extension" that answers later in the SAME batch is revived ("extension answered late").
 
 ## Install / run
 Load `extension/` in every profile (same folder for all; after replacing its files, the log line `walk started (extension vX)` shows which version really ran) (chrome://extensions -> Developer mode -> Load unpacked).
@@ -32,6 +33,13 @@ First test with `BATCH_SIZE = 2` in launcher.py, then send `launcher.log` for re
 
 ## Status / known risks
 - `launcher.bat` was written from the old .bat's pattern and not run on Windows yet. Not yet tested in real Chrome. Limit text is matched in English only.
+- v1.6/1.3.0 fixed the five big bugs of the 2026-12-04 review (tested with a simulated launcher client and jsdom pages, NOT real Chrome/Windows):
+  1. Limit text inside chat text no longer closes Chrome (banner must be a short block starting with "You are out of ..."; chat reply / user message / code / typing box excluded). If the real banner does not start that way, the log line `limit-like text seen but it is not a banner` shows it: READ IT FIRST.
+  2. Hand-opened claude.ai pages (no profile name) never close Chrome.
+  3. Ping starts at once (no waiting for page load); late profiles are revived / closed (see above); `NO_EXTENSION_SECONDS` = 180.
+  4. Batch end with a "timeout"/"no extension" profile -> launcher runs `taskkill /IM chrome.exe` (normal close, not forced). Chrome has ONE process for all profiles, so this closes every Chrome window; it runs only in that bad case. Not run on Windows yet.
+  5. Failed walks are logged as `PROBLEM:` and counted as `problem` (not `closed`).
+- Known, NOT fixed yet (medium/small from the same review): logged-out profile and page reload still send "done" (now with a `not-started: ...` status); any "Try again"/"Retry" button is clicked when no Continue is found; English only; `launcher.bat` needs `py`; localhost endpoint is open to any website; whole-page text is read every second.
 - Covered windows (10 at once) may run slowly; check the log.
 
 ## Owner's rules for this section (said in chat)
