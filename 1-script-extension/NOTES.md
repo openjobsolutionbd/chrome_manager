@@ -1,4 +1,4 @@
-# Section 1: Claude Limit Closer - notes (extension v1.8, launcher.py v1.4.0)
+# Section 1: Claude Limit Closer - notes (extension v1.9, launcher.py v1.4.0)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
@@ -79,3 +79,4 @@ First test with `BATCH_SIZE = 2` in launcher.py, then send `launcher.log` for re
 ## 1.8 test status
 - Tested in real Chromium on Linux with the real extension + real launcher request handler against FAKE claude.ai pages: 4 and 20 chats (all clicked), limit in one chat (profile closed at once), 0 chats. Not tested on real claude.ai: whether background (hidden) tabs render the chat and the Continue bar, whether many Continues at once are accepted, and RAM use with 10 profiles. Next: run with `BATCH_SIZE = 2` and read `launcher.log`.
 - Owner's 1.7 log (2026-12-04): profiles listed 1-4 chats each. In one chat "no Continue button" was logged and the watcher clicked "continue" 2 s later: the button can appear later than the 12 s search.
+- Real run of 1.8 (2026-12-04 10:00 log): freshly installed profiles opened chat tabs; profiles that already had the extension logged `only 0 of N chat tabs could be opened`. Probable cause (NOT confirmed): Chrome kept the old background.js there; fix to try: press reload on chrome://extensions in those profiles. In the opened tabs the job found no Continue (once the watcher clicked it 4 s later); not yet explained.

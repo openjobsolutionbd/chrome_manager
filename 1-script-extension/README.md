@@ -1,4 +1,4 @@
-# ১. Script + Browser Extension — Claude Limit Closer (Extension v1.8, launcher.py v1.4.0)
+# ১. Script + Browser Extension — Claude Limit Closer (Extension v1.9, launcher.py v1.4.0)
 
 > এই ফাইলটি প্রতিটি পরিবর্তনের সাথে সাথে আপডেট করতে হয় (নিয়ম: `../NOTES.md`-এর একদম উপরে)।
 
@@ -21,7 +21,7 @@ Chrome-এর অনেকগুলো প্রোফাইলে claude.ai ল
 4. `launcher.bat`-এ ডাবল ক্লিক করুন।
 
 ## এক্সটেনশন আপডেট করলে
-`extension` ফোল্ডারের ফাইল বদলান (সব প্রোফাইল একই ফোল্ডার থেকে লোড করা থাকলে একবারই)। `launcher.log`-এ `walk started (extension v1.8)` লেখা দেখলে বুঝবেন নতুনটাই চলেছে।
+`extension` ফোল্ডারের ফাইল বদলান (সব প্রোফাইল একই ফোল্ডার থেকে লোড করা থাকলে একবারই)। `launcher.log`-এ `walk started (extension v1.9)` লেখা দেখলে বুঝবেন নতুনটাই চলেছে।
 
 ## প্রথমবার টেস্ট
 `launcher.py`-তে `BATCH_SIZE = 10` এর জায়গায় `BATCH_SIZE = 2` লিখে চালান। শেষে `launcher.log` ফাইলটা Claude-কে দেখান।
@@ -41,7 +41,7 @@ Chrome-এর অনেকগুলো প্রোফাইলে claude.ai ল
 - `CHECK these profiles` — শেষে সমস্যার প্রোফাইলের তালিকা।
 
 ## লগে `REFUSED` দেখলে
-কোনো প্রোফাইলে পুরনো এক্সটেনশন (1.7-এর আগের) আছে। `chrome://extensions`-এ ওই প্রোফাইলে Claude Limit Closer-এর রিলোড (↻) চাপুন, ভার্সন 1.8 কি না দেখুন।
+কোনো প্রোফাইলে পুরনো এক্সটেনশন (1.7-এর আগের) আছে। `chrome://extensions`-এ ওই প্রোফাইলে Claude Limit Closer-এর রিলোড (↻) চাপুন, ভার্সন 1.9 কি না দেখুন।
 
 ## সতর্কতা
 পুরনো `Claude Background Continue` এক্সটেনশন থাকলে মেইন ট্যাবের পাশে নতুন ট্যাব খুলতে থাকে। `launcher.py` চালু হতেই `launcher.log`-এ লিখে দেয় কোন প্রোফাইলে সেটা এখনো আছে (বা নতুনটা নেই)। সেই প্রোফাইল থেকে পুরনোটা মুছুন।
