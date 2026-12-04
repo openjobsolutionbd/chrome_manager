@@ -1,4 +1,4 @@
-# Section 1: Claude Limit Closer - notes (extension v1.6, launcher.py v1.3.0)
+# Section 1: Claude Limit Closer - notes (extension v1.7, launcher.py v1.3.1)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
@@ -39,7 +39,12 @@ First test with `BATCH_SIZE = 2` in launcher.py, then send `launcher.log` for re
   3. Ping starts at once (no waiting for page load); late profiles are revived / closed (see above); `NO_EXTENSION_SECONDS` = 180.
   4. Batch end with a "timeout"/"no extension" profile -> launcher runs `taskkill /IM chrome.exe` (normal close, not forced). Chrome has ONE process for all profiles, so this closes every Chrome window; it runs only in that bad case. Not run on Windows yet.
   5. Failed walks are logged as `PROBLEM:` and counted as `problem` (not `closed`).
-- Known, NOT fixed yet (medium/small from the same review): logged-out profile and page reload still send "done" (now with a `not-started: ...` status); any "Try again"/"Retry" button is clicked when no Continue is found; English only; `launcher.bat` needs `py`; localhost endpoint is open to any website; whole-page text is read every second.
+- v1.7/1.3.1 fixed more from the same review (tested: launcher requests with a real local server, extension with jsdom pages; NOT real Chrome/Windows):
+  - A "Try again"/"Retry" button is clicked only inside the paused/limit bar (no generic fallback). If the real "Try again" is NOT inside such a bar it will no longer be clicked: the `DIAG:` log lines show it.
+  - `launcher.bat` tries `py`, then `python`.
+  - launcher.py answers only requests with header `X-CLC: 1` (sent by background.js); OPTIONS and no-header requests get 403; no CORS header. Extension and launcher must be updated together.
+  - Whole-page text is read once per second only when the page changed (5 s when idle).
+- Known, NOT fixed yet: (a) page reload in the middle of a walk: the walk is not resumed; it is reported as `PROBLEM: not-started: page is ...` and the remaining chats are skipped; (b) logged-out profile is reported as `PROBLEM` (not counted as closed) but still closes after 10 s; (c) English only ("View all", limit text): other languages need the real page texts first, not guessed.
 - Covered windows (10 at once) may run slowly; check the log.
 
 ## Owner's rules for this section (said in chat)

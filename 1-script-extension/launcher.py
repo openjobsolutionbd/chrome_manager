@@ -1,4 +1,4 @@
-# launcher.py (v1.3.0)  -  opens Chrome profiles in batches of 10.
+# launcher.py (v1.3.1)  -  opens Chrome profiles in batches of 10.
 # The extension (claude_limit_closer) does the clicking and closes Chrome when
 # the limit message shows. This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -38,7 +38,19 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def do_OPTIONS(self):
+        # a website's cross-origin request starts with OPTIONS: refuse it (the extension never needs it)
+        self.send_response(403)
+        self.end_headers()
+
     def do_GET(self):
+        # Only the extension may talk to us. It sends the header X-CLC: 1. A website cannot add a
+        # custom header without a permission check (OPTIONS above is refused), and a plain
+        # <img>/no-cors request cannot set it at all.
+        if self.headers.get("X-CLC") != "1":
+            self.send_response(403)
+            self.end_headers()
+            return
         u = urlparse(self.path)
         q = parse_qs(u.query)
         p = (q.get("profile") or [""])[0]
@@ -83,7 +95,6 @@ class Handler(BaseHTTPRequestHandler):
                         reply = "close"
         self.send_response(200)
         self.send_header("Content-Type", "text/plain")
-        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(reply.encode())
 

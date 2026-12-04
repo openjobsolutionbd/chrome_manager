@@ -62,8 +62,22 @@
     }
     return null;
   }
+  // The whole-page text is read only when the page changed since the last read (an idle page costs
+  // nothing), and at most once per second; an unchanged page is re-read after 5 s at the latest.
+  let pageDirty = true, lastLimitRead = 0, lastLimitLine = null;
+  try {
+    new MutationObserver(() => { pageDirty = true; }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  } catch (e) {}
   function limitLine() {
     if (!document.body) return null;
+    const now = Date.now();
+    if (now - lastLimitRead < 1000 || (!pageDirty && now - lastLimitRead < 5000)) return lastLimitLine;
+    lastLimitRead = now;
+    pageDirty = false;
+    lastLimitLine = readLimitLine();
+    return lastLimitLine;
+  }
+  function readLimitLine() {
     const text = clean(document.body.innerText);
     const re = LIMIT_ANY.find((r) => r.test(text));
     if (!re) return null;
@@ -124,7 +138,8 @@
       const score = limitContext(e);
       if (score !== null && score < bestScore) { best = e; bestScore = score; }
     }
-    return best || els.find((e) => /^(try again|retry)$/.test(actionName(e) || "")) || null;
+    // only a button inside the paused / limit bar counts; a "Try again" elsewhere on the page is left alone
+    return best;
   }
   // full press (pointer + mouse + click), in case the page ignores a bare click()
   function press(el) {
