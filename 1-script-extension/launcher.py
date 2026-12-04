@@ -1,4 +1,4 @@
-# launcher.py (v1.3.2)  -  opens Chrome profiles in batches of 10.
+# launcher.py (v1.3.3)  -  opens Chrome profiles in batches of 10.
 # The extension (claude_limit_closer) does the clicking and closes Chrome when
 # the limit message shows. This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -20,6 +20,7 @@ LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "launcher.lo
 # ------------------------------------------
 
 state = {}
+last_refused = 0        # time of the last "refused request" log line
 current_batch = set()   # profiles of the batch that is running now
 lock = threading.Lock()
 
@@ -48,6 +49,10 @@ class Handler(BaseHTTPRequestHandler):
         # custom header without a permission check (OPTIONS above is refused), and a plain
         # <img>/no-cors request cannot set it at all.
         if self.headers.get("X-CLC") != "1":
+            global last_refused
+            if time.time() - last_refused > 60:
+                last_refused = time.time()
+                log("", "REFUSED a request without the X-CLC header: a profile still has an OLD extension (before v1.7), or a website tried to talk to this program. Reload the extension from the extension folder in every profile.")
             self.send_response(403)
             self.end_headers()
             return
