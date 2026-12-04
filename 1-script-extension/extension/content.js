@@ -323,7 +323,7 @@
       } else {
         log(`${tag}: no Continue button`);
       }
-      if (last) break; // Python waits 10 seconds, then closes
+      if (last) break; // Python waits WAIT_AFTER_CLICKS (3 s), then closes
       if (!(await openList())) return stop("could not open the chat list");
       await sleep(T.list);
     }
