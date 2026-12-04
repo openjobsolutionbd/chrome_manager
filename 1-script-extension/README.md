@@ -1,4 +1,4 @@
-# ১. Script + Browser Extension — Claude Limit Closer (Extension v1.7, launcher.py v1.3.2)
+# ১. Script + Browser Extension — Claude Limit Closer (Extension v1.7, launcher.py v1.3.3)
 
 > এই ফাইলটি প্রতিটি পরিবর্তনের সাথে সাথে আপডেট করতে হয় (নিয়ম: `../NOTES.md`-এর একদম উপরে)।
 
@@ -38,6 +38,9 @@ Chrome-এর অনেকগুলো প্রোফাইলে claude.ai ল
 - `PROBLEM: ... -> closing anyway` — ওই প্রোফাইলে ঘোরা শেষ হয়নি (কারণ লেখা থাকে)।
 - `limit-like text seen but it is not a banner` — চ্যাটের ভেতরের লেখা লিমিট ধরা হয়নি (ঠিক আছে)। আসল লিমিটে এটা এলে লাইনটা Claude-কে দেখান।
 - `CHECK these profiles` — শেষে সমস্যার প্রোফাইলের তালিকা।
+
+## লগে `REFUSED` দেখলে
+কোনো প্রোফাইলে পুরনো এক্সটেনশন (1.7-এর আগের) আছে। `chrome://extensions`-এ ওই প্রোফাইলে Claude Limit Closer-এর রিলোড (↻) চাপুন, ভার্সন 1.7 কি না দেখুন।
 
 ## সতর্কতা
 পুরনো `Claude Background Continue` এক্সটেনশন থাকলে মেইন ট্যাবের পাশে নতুন ট্যাব খুলতে থাকে। `launcher.py` চালু হতেই `launcher.log`-এ লিখে দেয় কোন প্রোফাইলে সেটা এখনো আছে (বা নতুনটা নেই)। সেই প্রোফাইল থেকে পুরনোটা মুছুন।
