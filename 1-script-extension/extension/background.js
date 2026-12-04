@@ -2,7 +2,7 @@ const BASE = "http://127.0.0.1:8765";
 
 async function call(path) {
   try {
-    const r = await fetch(BASE + path);
+    const r = await fetch(BASE + path, { headers: { "X-CLC": "1" } });
     return (await r.text()).trim();
   } catch (e) {
     return ""; // Python not running: ignore
