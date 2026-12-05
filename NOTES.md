@@ -15,7 +15,7 @@ Owner-কে সহজ বাংলায় সংক্ষেপে বলতে 
 - Folder names start with section number (1-, 2-, 3-, 4-). All four are active development lines.
 - Section 1 uses the launcher.py header and extension/manifest.json as separate version sources. Sections 2/3/4 use TOOLKIT_VERSION in their own Chrome_Opener.py.
 - The root README, each section README, CHANGELOG, NOTES and VERSION.md must agree.
-- .gitignore hides __pycache__/ and private runtime files (activity_log.txt, profile_state.json, report.txt, launcher.log). Never force-add them.
+- .gitignore hides __pycache__/ and private runtime files (activity_log.txt, profile_state.json, report.txt, launcher.log). Never force-add them. EXCEPTION (owner, 2026-12-05): `1-script-extension/launcher.log` is kept in the repo.
 Read the relevant section NOTES.md before changing that version.
 
 ## Owner's rules
@@ -23,6 +23,8 @@ Read the relevant section NOTES.md before changing that version.
 - Propose extras first; do not build them before the owner agrees.
 - The repo is the main handoff source: it must hold everything another session needs.
 - After a merge, tell the owner with a green check mark next to the word merge, exactly in this form: "✅মার্জ (PR #N)" (check mark first, then মার্জ). Use the check mark only when the merge really happened.
+
+- (2026-12-05) Section 1: the repo folder `1-script-extension/` and the owner's Drive folder of the same name must hold the SAME files (code, docs and `launcher.log`). Claude's Drive connector cannot overwrite existing Drive files (canEdit=false), so after any change to section 1 the changed files must be handed to the owner to upload to Drive, or the owner re-syncs; say so in the report.
 
 ## Working together
 1. Start from current main and read this file, then the NOTES.md of the section being changed.
