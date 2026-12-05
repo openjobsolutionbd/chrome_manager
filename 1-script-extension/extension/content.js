@@ -14,17 +14,11 @@
     }
   } catch (e) {}
 
-  // A chat tab opened by the main tab has "&child=<number>-<total>" in its address.
-  let CHILD = null;
+  // a chat tab opened by the walk carries its job in the address: &job=<run>.<number>.<total>
+  let JOB = null;
   try {
-    const c = location.hash.match(/child=(\d+)-(\d+)/);
-    if (c) {
-      CHILD = { i: +c[1], n: +c[2] };
-      sessionStorage.setItem("clc_child", c[1] + "-" + c[2]);
-    } else {
-      const m = (sessionStorage.getItem("clc_child") || "").match(/^(\d+)-(\d+)$/);
-      if (m) CHILD = { i: +m[1], n: +m[2] };
-    }
+    const m = location.hash.match(/[#&]job=(\d+)\.(\d+)\.(\d+)/);
+    if (m && location.pathname.startsWith("/chat/")) JOB = { run: m[1], n: Number(m[2]), total: Number(m[3]) };
   } catch (e) {}
 
   // waiting is done by the background script (page timers are slowed in covered windows)
@@ -41,6 +35,14 @@
     try {
       chrome.runtime.sendMessage(m).catch(() => {});
     } catch (e) {}
+  };
+  // like send, but gives back the answer of background.js (null if there is none)
+  const ask = (m) => {
+    try {
+      return chrome.runtime.sendMessage(m).catch(() => null);
+    } catch (e) {
+      return Promise.resolve(null);
+    }
   };
   const log = (msg) => send({ type: "log", profile: PROFILE || "manual", msg });
 
@@ -213,7 +215,8 @@
     return null;
   }
 
-  if (PROFILE && !CHILD) {
+  // only the first tab pings: the chat tabs report to it through background.js
+  if (PROFILE && !JOB) {
     (async () => {
       // no waiting for the page to load: a slow page must not look like a missing extension
       for (;;) {
@@ -271,15 +274,13 @@
   // timings copied from the user's video (milliseconds)
   const T = {
     beforeViewAll: 2700,  // /new page -> click "View all"
-    firstList: 3250,      // first list page -> click first chat
-    list: 2500,           // list page (later times) -> click next chat
+    firstList: 3250,      // list page -> open the chats
     findContinue: 12000,  // slow internet: keep looking this long for the button
-    afterContinue: 6750,  // Continue clicked -> click "View all" again
+    afterContinue: 6750,  // Continue clicked -> check the button again
+    maxTabs: 180000,      // longest wait for all chat tabs to finish
     maxLoad: 90000,       // slow internet: wait up to this long for a page to load
     loadNoTitle: 20000,   // chat title never changed: accept the page as loaded after this long
     afterLoaded: 1000,    // page loaded -> look for Continue
-    afterContinueTab: 3000, // chat tab: Continue clicked -> check once more, then report
-    maxTabs: 240000,      // main tab: wait this long for all chat tabs to finish
   };
 
   // the walk could not go on: write it to the log and give launcher.py the reason
@@ -305,59 +306,57 @@
       log("walk finished");
       return "ok";
     }
-    // every chat gets its own new tab beside this one; they all open at once and stay open
-    const opened = await chrome.runtime.sendMessage({ type: "openChats", profile: PROFILE, hrefs }).catch(() => 0);
-    if (!opened) return stop("could not open the chat tabs");
+    // all chats open at once, each in its own tab; the tabs stay open
+    const run = String(Date.now());
+    const urls = hrefs.map((h, i) => `${location.origin}${h}#cm=${encodeURIComponent(PROFILE || "manual")}&job=${run}.${i + 1}.${hrefs.length}`);
+    const opened = await ask({ type: "openTabs", urls });
+    if (opened !== urls.length) return stop(`only ${opened || 0} of ${urls.length} chat tabs could be opened`);
     log(`opened ${opened} chat tabs`);
-    const t0 = Date.now();
-    let st = { total: opened, done: 0 };
-    while (Date.now() - t0 < T.maxTabs) {
-      await sleep(2000);
-      st = (await chrome.runtime.sendMessage({ type: "chatsStatus" }).catch(() => null)) || st;
-      if (st.done >= st.total) break;
+    const end = Date.now() + T.maxTabs;
+    let done = 0;
+    while (Date.now() < end) {
+      await sleep(1000);
+      if (limitShown()) return "limit";
+      done = (await ask({ type: "jobCount", run, total: hrefs.length })) || 0;
+      if (done >= hrefs.length) break;
     }
-    if (st.done < st.total) return stop(`${st.total - st.done} of ${st.total} chat tabs did not finish in ${Math.round(T.maxTabs / 1000)} s`);
+    if (done < hrefs.length) return stop(`only ${done} of ${hrefs.length} chat tabs finished`);
     log("walk finished");
     return "ok";
   }
 
-  // ---------- a chat tab: wait until the chat has loaded, click Continue, report to the main tab ----------
-  async function chatTab() {
-    walking = true; // the watcher must not click Continue at the same time
-    const tag = `chat ${CHILD.i}/${CHILD.n}`;
-    let status = "ok";
-    try {
-      const titleBefore = document.title;
-      const tLoad = Date.now();
-      const loaded = await waitChatLoaded(titleBefore);
-      log(`${tag}: ${loaded ? "loaded" : "NOT loaded"} after ${Math.round((Date.now() - tLoad) / 1000)} s`);
-      await sleep(T.afterLoaded);
-      const b = await waitFor(findContinue, T.findContinue);
-      if (b) {
-        press(b);
-        lastContinueClick = Date.now();
-        await sleep(T.afterContinueTab);
-        const again = findContinue();
-        if (again) {
-          press(again);
-          log(`${tag}: Continue clicked, was still there, clicked again`);
-          await sleep(T.afterContinueTab);
-        } else {
-          log(`${tag}: Continue clicked`);
-        }
-      } else {
-        log(`${tag}: no Continue button`);
-      }
-    } catch (e) {
-      status = "ERROR: " + e;
-      log(`${tag}: ERROR ${e}`);
+  // ---------- one chat in its own tab ----------
+  async function chatJob() {
+    const tag = `chat ${JOB.n}/${JOB.total}`;
+    const tLoad = Date.now();
+    const loaded = await waitChatLoaded("Claude");
+    log(`${tag}: ${loaded ? "loaded" : "NOT loaded"} after ${Math.round((Date.now() - tLoad) / 1000)} s`);
+    if (limitShown()) return;
+    await sleep(T.afterLoaded);
+    const b = await waitFor(findContinue, T.findContinue);
+    if (!b) return log(`${tag}: no Continue button`);
+    press(b);
+    lastContinueClick = Date.now();
+    await sleep(T.afterContinue);
+    const again = findContinue();
+    if (again) {
+      press(again);
+      lastContinueClick = Date.now();
+      log(`${tag}: Continue clicked, was still there, clicked again`);
+      await sleep(3000);
+    } else {
+      log(`${tag}: Continue clicked`);
     }
-    walking = false;
-    send({ type: "chatDone", status });
   }
 
-  if (CHILD) {
-    chatTab();
+  if (JOB) {
+    walking = true; // the watcher must not click while this tab does its own job
+    chatJob()
+      .catch((e) => log(`chat ${JOB.n}/${JOB.total}: ERROR: ${e}`))
+      .finally(() => {
+        walking = false;
+        send({ type: "jobDone", run: JOB.run, n: JOB.n });
+      });
   } else if (location.pathname === "/new" || location.pathname === "/") {
     chrome.runtime.sendMessage({ type: "shouldScan" }, (yes) => {
       if (yes)

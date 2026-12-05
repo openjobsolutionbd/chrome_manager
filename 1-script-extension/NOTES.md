@@ -1,4 +1,4 @@
-# Section 1: Claude Limit Closer - notes (extension v1.8, launcher.py v1.3.5)
+# Section 1: Claude Limit Closer - notes (extension v1.7, launcher.py v1.3.2)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
@@ -46,22 +46,6 @@ First test with `BATCH_SIZE = 2` in launcher.py, then send `launcher.log` for re
   - Whole-page text is read once per second only when the page changed (5 s when idle).
 - Known, NOT fixed yet: (a) page reload in the middle of a walk: the walk is not resumed; it is reported as `PROBLEM: not-started: page is ...` and the remaining chats are skipped; (b) logged-out profile is reported as `PROBLEM` (not counted as closed) but still closes after 3 s; (c) English only ("View all", limit text): other languages need the real page texts first, not guessed.
 - Covered windows (10 at once) may run slowly; check the log.
-
-## v1.8 / 1.3.5: one tab per chat (owner request 2026-12-04, NOT yet tested in real Chrome)
-- Main tab (/new -> View all -> chat list) reads up to 20 chat links and asks background.js (`openChats`) to open ALL of them at once as background tabs right beside it, with `#cm=<profile>&child=<i>-<n>` in the address. The main tab stays in front.
-- Each chat tab (`CHILD`): waits until the chat has loaded, waits 1 s, looks up to 12 s for Continue, clicks it, checks again after 3 s, then sends `chatDone` (stored per tab in chrome.storage.session). Chat tabs do not ping launcher.py and are not closed by the extension.
-- Main tab polls `chatsStatus` every 2 s (a chat tab the person closed counts as finished); all done -> `walk finished` -> ping done -> launcher waits 3 s -> close. Max wait 240 s, then `PROBLEM: N of M chat tabs did not finish`.
-- Limit text in ANY tab (they all carry the profile name) closes the whole profile at once.
-- launcher.py: LAUNCH_GAP 4 -> 2 s.
-- Owner chose: all tabs at once (not one by one), chat tabs stay open, 2 s between profiles.
-- Risks to check in the log: (1) up to 20 tabs x 10 profiles = 200 tabs open at once -> slow computer / slow internet; (2) background tabs may load slower or not render until focused (watch `loaded after N s` and `NOT loaded`); (3) 240 s cap may be too short for slow internet. If problems: reduce the 20-chat limit (`slice(0, 20)` in content.js) or open in groups.
-
-## Real Chrome test (2026-12-04, Windows, 10 profiles, extension 1.7)
-- Launcher + extension talk correctly; every profile with the extension walked its chats and closed. Chat load 4-13 s (one 41 s), Continue clicks worked, "no Continue button" is normal for chats that are not paused.
-- The limit banner WAS detected in real Chrome (2 of 10 profiles, closed itself within ~1 s): real text is "You are out of free messages(opens in new tab) until 2..." (the log keeps only up to the first digit after "until").
-- The 3 s wait after the last click (launcher.py 1.3.2) is the owner's choice: chats are closed 3-6 s after Continue, so only profiles already at/near the limit show a LIMIT line.
-- Before launcher 1.3.4 the start-up check wrongly said "NOT installed" for every profile (unpacked extensions have no stored manifest in Preferences); fixed in 1.3.4.
-- Extension must be installed by hand in each profile (Load unpacked, same folder). Profiles without it wait 180 s and show "no answer from the extension". Use `PROFILES` in launcher.py to run only the profiles that have it.
 
 ## Owner's rules for this section (said in chat)
 - Profiles opened one at a time, maximized, in front. Batches of 10, no rounds.
