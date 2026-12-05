@@ -7,3 +7,5 @@ activity_log.txt
 profile_state.json
 report.txt
 launcher.log
+# ...except the owner's section 1 log, which the owner wants kept in the repo (same file as in the Drive folder)
+!1-script-extension/launcher.log
