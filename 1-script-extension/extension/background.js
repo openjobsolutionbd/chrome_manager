@@ -47,42 +47,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     });
     return;
   }
-  // main tab: open one new tab (beside it, in the background) for every chat, all at once
-  if (msg.type === "openChats" && sender.tab) {
-    const base = sender.tab.index + 1;
-    const n = msg.hrefs.length;
-    (async () => {
-      const ids = [];
-      for (let i = 0; i < n; i++) {
-        try {
-          const t = await chrome.tabs.create({
-            windowId: sender.tab.windowId,
-            index: base + i,
-            active: false,
-            url: `https://claude.ai${msg.hrefs[i]}#cm=${q(msg.profile)}&child=${i + 1}-${n}`,
-          });
-          ids.push(t.id);
-        } catch (e) {}
-      }
-      await chrome.storage.session.set({ ["win_" + sender.tab.windowId]: ids });
-      sendResponse(ids.length);
-    })();
+  // open every chat in its own tab, all at once, behind the first tab
+  if (msg.type === "openTabs" && winId != null) {
+    Promise.all(
+      msg.urls.map((url) => chrome.tabs.create({ windowId: winId, url, active: false }).then(() => 1, () => 0))
+    ).then((r) => sendResponse(r.reduce((a, b) => a + b, 0)));
     return true;
   }
-  // chat tab: "I am finished" (kept per tab, so many tabs never overwrite each other)
-  if (msg.type === "chatDone" && sender.tab) {
-    chrome.storage.session.set({ ["chat_" + sender.tab.id]: msg.status || "ok" });
+  // one key per chat tab, so tabs finishing at the same moment do not overwrite each other
+  if (msg.type === "jobDone") {
+    chrome.storage.session.set({ [`job_${msg.run}_${msg.n}`]: true });
     return;
   }
-  // main tab: how many chat tabs are finished? (a tab the person closed counts as finished)
-  if (msg.type === "chatsStatus" && winId != null) {
-    (async () => {
-      const d = await chrome.storage.session.get("win_" + winId);
-      const ids = d["win_" + winId] || [];
-      const st = await chrome.storage.session.get(ids.map((id) => "chat_" + id));
-      const open = new Set((await chrome.tabs.query({ windowId: winId })).map((t) => t.id));
-      sendResponse({ total: ids.length, done: ids.filter((id) => st["chat_" + id] || !open.has(id)).length });
-    })();
+  if (msg.type === "jobCount") {
+    const keys = Array.from({ length: msg.total }, (_, i) => `job_${msg.run}_${i + 1}`);
+    chrome.storage.session.get(keys).then((d) => sendResponse(Object.keys(d).length));
     return true;
   }
   if (msg.type === "shouldScan" && winId != null) {
