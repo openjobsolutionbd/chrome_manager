@@ -49,10 +49,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     });
     return;
   }
-  // open every chat in its own tab, all at once, behind the first tab
+  // open the given chats, each in its own tab. activeFirst: the first of them comes to the front
+  // (a tab in front loads much faster than one in the background)
   if (msg.type === "openTabs" && winId != null) {
     Promise.all(
-      msg.urls.map((url) => chrome.tabs.create({ windowId: winId, url, active: false }).then(() => 1, () => 0))
+      msg.urls.map((url, i) =>
+        chrome.tabs.create({ windowId: winId, url, active: !!msg.activeFirst && i === 0 }).then(() => 1, () => 0)
+      )
     ).then((r) => sendResponse(r.reduce((a, b) => a + b, 0)));
     return true;
   }
