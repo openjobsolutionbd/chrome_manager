@@ -1,4 +1,4 @@
-# launcher.py (v1.4.0)  -  opens Chrome profiles in batches of 10.
+# launcher.py (v2.0)  -  opens Chrome profiles in batches of 10.
 # The extension (claude_limit_closer) does the clicking and closes Chrome when
 # the limit message shows. This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -225,8 +225,7 @@ def main():
     remaining = find_profiles()
     log("", f"===== START: {len(remaining)} profiles, batch size {BATCH_SIZE} =====")
     if check_extensions(remaining):
-        log("", "starting in 30 seconds anyway; close this window now if you want to fix the profiles above first")
-        time.sleep(30)
+        log("", "starting now (no waiting); the profiles above will not work until the extension is fixed")
     results = {}
     n = 0
     while remaining:
