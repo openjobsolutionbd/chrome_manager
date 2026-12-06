@@ -277,7 +277,8 @@
     firstList: 3250,      // list page -> open the chats
     findContinue: 12000,  // slow internet: keep looking this long for the button
     afterContinue: 6750,  // Continue clicked -> check the button again
-    maxTabs: 180000,      // longest wait for all chat tabs to finish
+    maxTabs: 180000,      // longest wait for one group of chat tabs to finish
+    tabsAtOnce: 1,        // chats opened together. 1 = one after another, each in front (loads fast). Higher = more at once, in the background (slow)
     maxLoad: 90000,       // slow internet: wait up to this long for a page to load
     loadNoTitle: 20000,   // chat title never changed: accept the page as loaded after this long
     afterLoaded: 1000,    // page loaded -> look for Continue
@@ -306,21 +307,26 @@
       log("walk finished");
       return "ok";
     }
-    // all chats open at once, each in its own tab; the tabs stay open
+    // chats are opened in groups of T.tabsAtOnce, each in its own tab (the first of a group in front);
+    // the next group starts when the group before it is finished. The tabs stay open.
     const run = String(Date.now());
     const urls = hrefs.map((h, i) => `${location.origin}${h}#cm=${encodeURIComponent(PROFILE || "manual")}&job=${run}.${i + 1}.${hrefs.length}`);
-    const opened = await ask({ type: "openTabs", urls });
-    if (opened !== urls.length) return stop(`only ${opened || 0} of ${urls.length} chat tabs could be opened`);
-    log(`opened ${opened} chat tabs`);
-    const end = Date.now() + T.maxTabs;
-    let done = 0;
-    while (Date.now() < end) {
-      await sleep(1000);
-      if (limitShown()) return "limit";
-      done = (await ask({ type: "jobCount", run, total: hrefs.length })) || 0;
-      if (done >= hrefs.length) break;
+    for (let from = 0; from < urls.length; from += T.tabsAtOnce) {
+      const group = urls.slice(from, from + T.tabsAtOnce);
+      const upTo = from + group.length; // chats 1..upTo must be finished before the next group
+      const opened = await ask({ type: "openTabs", urls: group, activeFirst: true });
+      if (opened !== group.length) return stop(`only ${opened || 0} of ${group.length} chat tabs could be opened (chats ${from + 1}-${upTo} of ${urls.length})`);
+      log(`opened chat tabs ${from + 1}-${upTo} of ${urls.length}`);
+      const end = Date.now() + T.maxTabs;
+      let done = 0;
+      while (Date.now() < end) {
+        await sleep(1000);
+        if (limitShown()) return "limit";
+        done = (await ask({ type: "jobCount", run, total: upTo })) || 0;
+        if (done >= upTo) break;
+      }
+      if (done < upTo) return stop(`only ${done} of ${upTo} chat tabs finished`);
     }
-    if (done < hrefs.length) return stop(`only ${done} of ${hrefs.length} chat tabs finished`);
     log("walk finished");
     return "ok";
   }

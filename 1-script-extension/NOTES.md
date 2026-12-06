@@ -1,4 +1,4 @@
-# Section 1: Claude Limit Closer - notes (extension v2.1, launcher.py v2.1)
+# Section 1: Claude Limit Closer - notes (extension v2.2, launcher.py v2.2)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
@@ -14,9 +14,9 @@ continues paused chats, and closes each profile when the free limit is hit.
 
 ## Extension flow (1.8)
 1. First tab: page fully loaded -> wait 2.7 s -> click "View all" -> chat list: wait 3.25 s and until the list is stable.
-2. All listed chats (max 20) are opened AT ONCE, each in its own background tab (`openTabs` in background.js). The address carries `#cm=<profile>&job=<run>.<n>.<total>`.
+2. Listed chats (max 20) are opened in groups of `T.tabsAtOnce` (content.js, now 1 = one after another), each in its own tab; the first tab of a group comes to the FRONT (`openTabs` + `activeFirst` in background.js). The next group starts when the group before it has reported. The address carries `#cm=<profile>&job=<run>.<n>.<total>`.
 3. Each chat tab: wait until loaded (up to 90 s) -> 1 s -> "Continue" (up to 12 s search) -> after the click 6.75 s, click again if still there -> report `jobDone`. Chat tabs do not ping the launcher; they stay open.
-4. First tab waits until all tabs reported (max 180 s, else `PROBLEM:`) -> launcher waits 3 s (`WAIT_AFTER_CLICKS`) -> extension closes all windows of the profile.
+4. First tab waits until the tabs of the group reported (max 180 s per group, else `PROBLEM:`) -> launcher waits 3 s (`WAIT_AFTER_CLICKS`) -> extension closes all windows of the profile.
 Limit message seen at any time -> close the profile's windows immediately (only in a tab opened by launcher.py, i.e. one that has a profile name). Since 2.1 the extension closes by itself: it tells launcher.py (/limit), waits at most 1.5 s for the answer, then closes even if launcher.py did not answer (owner's decision 2026-12-06). Risk: a tab restored by Chrome with an old `#cm=` address would also close Chrome when the limit text shows.
 The walk ends with a status (`ok` / `limit` / reason it stopped / `not-started: ...`) that is sent with every ping; launcher.py logs `PROBLEM:` for anything but ok/limit.
 Waiting is done by background.js (covered windows slow down page timers).
@@ -55,6 +55,7 @@ First test with `BATCH_SIZE = 2` in launcher.py, then send `launcher.log` for re
 
 ## Owner's rules for this section (said in chat)
 - (2026-12-04) Open every chat in a new tab, all at once. After a chat is checked its tab stays open. Gap between opening profiles: 2 s.
+- (2026-12-06) CHANGED after the real logs (all-at-once in background tabs: 0 Continue clicks in 173 chats, load 52 s on average; one at a time: 17 clicks in 49 chats, load 6 s): chats now open one after another, each in front; tabs still stay open. `T.tabsAtOnce` in content.js raises the number again (3 was tested only with fake pages). Owner approved the change.
 - Profiles launched one after another (2 s apart), maximized, in front. Batches of 10, no rounds.
 - Limit message seen -> close that profile at once. No limit -> all clicks done, wait 3 s (owner changed 10 -> 3 on 2026-12-04), close.
 - No extension popup / log UI. All logs in ONE file (`launcher.log`) that the owner can show to Claude.
