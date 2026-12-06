@@ -1,19 +1,19 @@
 # chrome_manager - handoff notes
 
-**RULE: এই repository-তে ৪টি independent development line আছে। কোনো line বদলালে সেই line-এর README/CHANGELOG/NOTES/VERSION এবং root README একই commit-এ update করতে হবে। Section 1-এ Script ও Browser Extension version আলাদা রাখতে হবে। অন্য section-এর code reuse/call করা যাবে না; আলাদা folder-এ independent copy রাখতে হবে।**
+**RULE: এই repository-তে ৪টি independent development line আছে। কোনো line বদলালে সেই line-এর README/CHANGELOG/NOTES/VERSION এবং root README একই commit-এ update করতে হবে। Section 1-এ Script (launcher.py) ও Browser Extension-এর version সবসময় একই নম্বর থাকবে (মালিকের সিদ্ধান্ত, ২০২৬-১২-০৬; ২.০ থেকে)। অন্য section-এর code reuse/call করা যাবে না; আলাদা folder-এ independent copy রাখতে হবে।**
 
 ## Owner is non-technical
 Owner-কে সহজ বাংলায় সংক্ষেপে বলতে হবে। আগে যাচাই, তারপর সিদ্ধান্ত; অনুমানকে নিশ্চিত তথ্য হিসেবে বলা যাবে না।
 
 ## Repo layout: four independent versions
-- 1-script-extension/ - Section 1: Python launcher + Chrome Browser Extension. Launcher 1.4.1; Extension 1.9.
+- 1-script-extension/ - Section 1: Python launcher + Chrome Browser Extension. Launcher 2.0; Extension 2.0.
 - 2-ten-profile-limit/ - Section 2: Python tool that opens profiles in batches of 10, watches the free-limit message, and does not enter chats or click Continue.
 - 3-auto-continue-limit/ - Section 3: Python/UI Automation tool; one profile at a time, chat scan, Continue/Try again, limit detection and reset memory. Current version 3.0.2.
 - 4-display-pixel-safe/ - Section 4: independent Python/UI Automation line focused on structural target selection across display sizes, resolutions and DPI. Current version 4.1.1.
 
 **All four sections are TOTALLY independent.** Each folder holds its own copy of every file it needs. Never make one section import, call or point to another section's files. When fixing a copied program, change and record it only in that section.
 - Folder names start with section number (1-, 2-, 3-, 4-). All four are active development lines.
-- Section 1 uses the launcher.py header and extension/manifest.json as separate version sources. Sections 2/3/4 use TOOLKIT_VERSION in their own Chrome_Opener.py.
+- Section 1 uses the launcher.py header and extension/manifest.json as version sources; both must show the SAME number (from 2.0). Sections 2/3/4 use TOOLKIT_VERSION in their own Chrome_Opener.py.
 - The root README, each section README, CHANGELOG, NOTES and VERSION.md must agree.
 - .gitignore hides __pycache__/ and private runtime files (activity_log.txt, profile_state.json, report.txt, launcher.log). Never force-add them.
 Read the relevant section NOTES.md before changing that version.
