@@ -1,15 +1,15 @@
-# Section 1: Claude Limit Closer - notes (extension v2.2, launcher.py v2.2)
+# Section 1: Claude Limit Closer - notes (extension v2.3, launcher.py v2.3)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
 ## What it does
-~35 Chrome profiles are logged in to claude.ai. The tool opens them in batches of 10,
+~35 Chrome profiles are logged in to claude.ai. The tool opens them in batches of 3,
 continues paused chats, and closes each profile when the free limit is hit.
 
 ## Division of work (decided by the owner)
 - `extension/` acts like a human (as in the owner's video) and closes the profile's Chrome
   when the limit / reset-time message shows ("You are out of free messages until ...").
-- `launcher.py` does everything else: opens profiles (10 at a time, then the next 10,
+- `launcher.py` does everything else: opens profiles (3 at a time, then the next 3,
   no rounds), keeps time, writes `launcher.log` (one file), starts the next batch.
 
 ## Extension flow (1.8)
@@ -28,7 +28,7 @@ name from the address and talks to `http://127.0.0.1:8765` (/ping, /limit, /log)
 ## Install / run
 Load `extension/` in every profile (same folder for all; after replacing its files, the log line `walk started (extension vX)` shows which version really ran) (chrome://extensions -> Developer mode -> Load unpacked).
 Remove the old claude_background_continue extension (double clicks). Close Chrome, then double-click `launcher.bat` (it runs `py launcher.py` in its own folder and keeps the window open so errors stay visible; same `py` command the old .bat used).
-First test with `BATCH_SIZE = 2` in launcher.py, then send `launcher.log` for review.
+`BATCH_SIZE` is 3 (owner, 2026-12-07). Run, then send `launcher.log` for review.
 
 ## Status / known risks
 - `launcher.bat` was written from the old .bat's pattern and not run on Windows yet. Not yet tested in real Chrome. Limit text is matched in English only.
@@ -56,7 +56,7 @@ First test with `BATCH_SIZE = 2` in launcher.py, then send `launcher.log` for re
 ## Owner's rules for this section (said in chat)
 - (2026-12-04) Open every chat in a new tab, all at once. After a chat is checked its tab stays open. Gap between opening profiles: 2 s.
 - (2026-12-06) CHANGED after the real logs (all-at-once in background tabs: 0 Continue clicks in 173 chats, load 52 s on average; one at a time: 17 clicks in 49 chats, load 6 s): chats now open one after another, each in front; tabs still stay open. `T.tabsAtOnce` in content.js raises the number again (3 was tested only with fake pages). Owner approved the change.
-- Profiles launched one after another (2 s apart), maximized, in front. Batches of 10, no rounds.
+- Profiles launched one after another (2 s apart), maximized, in front. Batches of 3 (owner, 2026-12-07; was 10), no rounds.
 - Limit message seen -> close that profile at once. No limit -> all clicks done, wait 3 s (owner changed 10 -> 3 on 2026-12-04), close.
 - No extension popup / log UI. All logs in ONE file (`launcher.log`) that the owner can show to Claude.
 - Send only changed files, not the whole zip. Final package name: ClaudeLimitCloser-vX.Y.zip.

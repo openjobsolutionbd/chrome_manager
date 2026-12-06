@@ -1,4 +1,4 @@
-# launcher.py (v2.2)  -  opens Chrome profiles in batches of 10.
+# launcher.py (v2.3)  -  opens Chrome profiles in batches of 3.
 # The extension (claude_limit_closer) does the clicking and closes Chrome when
 # the limit message shows. This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
 # ---------------- settings ----------------
-BATCH_SIZE = 10            # profiles opened together
+BATCH_SIZE = 3             # profiles opened together
 WAIT_AFTER_CLICKS = 3      # all chats / Continue clicks finished -> wait 3 seconds -> close
 LAUNCH_GAP = 2             # seconds between opening two profiles
 NO_EXTENSION_SECONDS = 180 # profile never answered = extension missing (or a very slow page)
