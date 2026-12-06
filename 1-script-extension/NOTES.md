@@ -1,4 +1,4 @@
-# Section 1: Claude Limit Closer - notes (extension v2.0, launcher.py v2.0)
+# Section 1: Claude Limit Closer - notes (extension v2.1, launcher.py v2.1)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
@@ -17,7 +17,7 @@ continues paused chats, and closes each profile when the free limit is hit.
 2. All listed chats (max 20) are opened AT ONCE, each in its own background tab (`openTabs` in background.js). The address carries `#cm=<profile>&job=<run>.<n>.<total>`.
 3. Each chat tab: wait until loaded (up to 90 s) -> 1 s -> "Continue" (up to 12 s search) -> after the click 6.75 s, click again if still there -> report `jobDone`. Chat tabs do not ping the launcher; they stay open.
 4. First tab waits until all tabs reported (max 180 s, else `PROBLEM:`) -> launcher waits 3 s (`WAIT_AFTER_CLICKS`) -> extension closes all windows of the profile.
-Limit message seen at any time -> close the profile's windows immediately (only in a tab opened by launcher.py, i.e. one that has a profile name, and only if launcher.py answered).
+Limit message seen at any time -> close the profile's windows immediately (only in a tab opened by launcher.py, i.e. one that has a profile name). Since 2.1 the extension closes by itself: it tells launcher.py (/limit), waits at most 1.5 s for the answer, then closes even if launcher.py did not answer (owner's decision 2026-12-06). Risk: a tab restored by Chrome with an old `#cm=` address would also close Chrome when the limit text shows.
 The walk ends with a status (`ok` / `limit` / reason it stopped / `not-started: ...`) that is sent with every ping; launcher.py logs `PROBLEM:` for anything but ok/limit.
 Waiting is done by background.js (covered windows slow down page timers).
 
