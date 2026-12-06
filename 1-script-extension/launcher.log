@@ -1,0 +1,795 @@
+2026-12-04 09:03:46 [-] ===== START: 34 profiles, batch size 10 =====
+2026-12-04 09:03:47 [-] PROBLEM: 'Claude Limit Closer' is NOT installed in: Default (Your Chrome), Profile 1 (Open Job Solution), Profile 2 (Bcs), Profile 3 (Open Job Solution), Profile 4 (EASY BOOK), Profile 5 (Open Job Solution OJS), Profile 6 (বা ও বি ৭ম), Profile 7 (OCR), Profile 8 (মাধ্যমিক ৭ম শ্রেণি), Profile 9 (Smart Text Book), Profile 10 (Thamo Vabo), Profile 11 (ONEX), Profile 12 (Debuging), Profile 13 (Fitfly), Profile 14 (Fitfly), Profile 15 (Himsagor), Profile 16 (Fitply), Profile 17 (Md.Selim), Profile 18 (Fiverr Quick View), Profile 19 (MD. SELIM), Profile 20 (Selim), Profile 21 (MD. SELIM), Profile 22 (bd doctors), Profile 23 (Selim), Profile 24 (RungRang), Profile 25 (Rung Rang), Profile 27 (OJS DB), Profile 28 (oct for deta), Profile 29 (Token Saving), Profile 30 (Webly), Profile 32 (Tools Share), Profile 35 (Work), Profile 36 (Selim Hossen), Profile 38 (debugingclaudematebd)  -> install it
+2026-12-04 09:03:47 [-] starting in 30 seconds anyway; close this window now if you want to fix the profiles above first
+2026-12-04 09:04:17 [-] --- batch 1: Default, Profile 1, Profile 2, Profile 3, Profile 4, Profile 5, Profile 6, Profile 7, Profile 8, Profile 9
+2026-12-04 09:16:44 [-] ===== START: 34 profiles, batch size 10 =====
+2026-12-04 09:16:44 [-] PROBLEM: 'Claude Limit Closer' is NOT installed in: Default (Your Chrome), Profile 1 (Open Job Solution), Profile 2 (Bcs), Profile 3 (Open Job Solution), Profile 4 (EASY BOOK), Profile 5 (Open Job Solution OJS), Profile 6 (বা ও বি ৭ম), Profile 7 (OCR), Profile 8 (মাধ্যমিক ৭ম শ্রেণি), Profile 9 (Smart Text Book), Profile 10 (Thamo Vabo), Profile 11 (ONEX), Profile 12 (Debuging), Profile 13 (Fitfly), Profile 14 (Fitfly), Profile 15 (Himsagor), Profile 16 (Fitply), Profile 17 (Md.Selim), Profile 18 (Fiverr Quick View), Profile 19 (MD. SELIM), Profile 20 (Selim), Profile 21 (MD. SELIM), Profile 22 (bd doctors), Profile 23 (Selim), Profile 24 (RungRang), Profile 25 (Rung Rang), Profile 27 (OJS DB), Profile 28 (oct for deta), Profile 29 (Token Saving), Profile 30 (Webly), Profile 32 (Tools Share), Profile 35 (Work), Profile 36 (Selim Hossen), Profile 38 (debugingclaudematebd)  -> install it
+2026-12-04 09:16:44 [-] starting in 30 seconds anyway; close this window now if you want to fix the profiles above first
+2026-12-04 09:17:14 [-] --- batch 1: Default, Profile 1, Profile 2, Profile 3, Profile 4, Profile 5, Profile 6, Profile 7, Profile 8, Profile 9
+2026-12-04 09:17:15 [Default] page loaded
+2026-12-04 09:17:15 [Default] walk started (extension v1.7)
+2026-12-04 09:17:19 [Profile 1] page loaded
+2026-12-04 09:17:19 [Profile 1] walk started (extension v1.7)
+2026-12-04 09:17:24 [Profile 2] page loaded
+2026-12-04 09:17:24 [Profile 2] walk started (extension v1.7)
+2026-12-04 09:17:25 [Default] found 4 chats
+2026-12-04 09:17:29 [Profile 1] found 2 chats
+2026-12-04 09:17:36 [Profile 1] chat 1/2: loaded after 4 s
+2026-12-04 09:17:36 [Profile 2] found 1 chats
+2026-12-04 09:17:36 [Default] chat 1/4: loaded after 9 s
+2026-12-04 09:17:39 [Profile 2] chat 1/1: loaded after 4 s
+2026-12-04 09:17:43 [Default] chat 1/4: Continue clicked
+2026-12-04 09:17:43 [Profile 2] chat 1/1: Continue clicked
+2026-12-04 09:17:43 [Profile 2] walk finished
+2026-12-04 09:17:47 [Profile 1] chat 1/2: no Continue button
+2026-12-04 09:17:51 [Profile 2] no limit -> closing
+2026-12-04 09:17:52 [Default] chat 2/4: loaded after 6 s
+2026-12-04 09:17:54 [Profile 1] chat 2/2: loaded after 4 s
+2026-12-04 09:17:59 [Profile 1] chat 2/2: Continue clicked
+2026-12-04 09:17:59 [Profile 1] walk finished
+2026-12-04 09:18:03 [Profile 1] no limit -> closing
+2026-12-04 09:18:05 [Default] chat 2/4: no Continue button
+2026-12-04 09:18:49 [Default] chat 3/4: loaded after 41 s
+2026-12-04 09:18:57 [Default] chat 3/4: Continue clicked
+2026-12-04 09:19:06 [Default] chat 4/4: loaded after 6 s
+2026-12-04 09:19:19 [Default] chat 4/4: no Continue button
+2026-12-04 09:19:19 [Default] walk finished
+2026-12-04 09:19:23 [Default] no limit -> closing
+2026-12-04 09:20:26 [Profile 3] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-04 09:20:30 [Profile 4] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-04 09:20:34 [Profile 5] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-04 09:20:38 [Profile 6] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-04 09:20:42 [Profile 7] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-04 09:20:46 [Profile 8] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-04 09:20:54 [-] ===== START: 34 profiles, batch size 10 =====
+2026-12-04 09:20:54 [-] PROBLEM: 'Claude Limit Closer' is NOT installed in: Default (Your Chrome), Profile 1 (Open Job Solution), Profile 2 (Bcs), Profile 3 (Open Job Solution), Profile 4 (EASY BOOK), Profile 5 (Open Job Solution OJS), Profile 6 (বা ও বি ৭ম), Profile 7 (OCR), Profile 8 (মাধ্যমিক ৭ম শ্রেণি), Profile 9 (Smart Text Book), Profile 10 (Thamo Vabo), Profile 11 (ONEX), Profile 12 (Debuging), Profile 13 (Fitfly), Profile 14 (Fitfly), Profile 15 (Himsagor), Profile 16 (Fitply), Profile 17 (Md.Selim), Profile 18 (Fiverr Quick View), Profile 19 (MD. SELIM), Profile 20 (Selim), Profile 21 (MD. SELIM), Profile 22 (bd doctors), Profile 23 (Selim), Profile 24 (RungRang), Profile 25 (Rung Rang), Profile 27 (OJS DB), Profile 28 (oct for deta), Profile 29 (Token Saving), Profile 30 (Webly), Profile 32 (Tools Share), Profile 35 (Work), Profile 36 (Selim Hossen), Profile 38 (debugingclaudematebd)  -> install it
+2026-12-04 09:20:54 [-] starting in 30 seconds anyway; close this window now if you want to fix the profiles above first
+2026-12-04 09:21:24 [-] --- batch 1: Default, Profile 1, Profile 2, Profile 3, Profile 4, Profile 5, Profile 6, Profile 7, Profile 8, Profile 9
+2026-12-04 09:21:25 [Default] page loaded
+2026-12-04 09:21:25 [Default] walk started (extension v1.7)
+2026-12-04 09:21:29 [Profile 1] page loaded
+2026-12-04 09:21:29 [Profile 1] walk started (extension v1.7)
+2026-12-04 09:21:35 [Profile 2] page loaded
+2026-12-04 09:21:35 [Profile 2] walk started (extension v1.7)
+2026-12-04 09:21:35 [Default] found 4 chats
+2026-12-04 09:21:37 [Profile 3] page loaded
+2026-12-04 09:21:37 [Profile 3] walk started (extension v1.7)
+2026-12-04 09:21:39 [Profile 1] found 2 chats
+2026-12-04 09:21:41 [Default] chat 1/4: loaded after 5 s
+2026-12-04 09:21:41 [Profile 4] page loaded
+2026-12-04 09:21:41 [Profile 4] walk started (extension v1.7)
+2026-12-04 09:21:43 [Profile 1] chat 1/2: loaded after 4 s
+2026-12-04 09:21:45 [Profile 2] found 1 chats
+2026-12-04 09:21:46 [Profile 5] page loaded
+2026-12-04 09:21:46 [Profile 5] walk started (extension v1.7)
+2026-12-04 09:21:47 [Profile 3] found 3 chats
+2026-12-04 09:21:50 [Profile 6] page loaded
+2026-12-04 09:21:50 [Profile 6] walk started (extension v1.7)
+2026-12-04 09:21:50 [Profile 2] chat 1/1: loaded after 5 s
+2026-12-04 09:21:51 [Profile 4] found 1 chats
+2026-12-04 09:21:54 [Profile 7] page loaded
+2026-12-04 09:21:54 [Profile 7] walk started (extension v1.7)
+2026-12-04 09:21:54 [Default] chat 1/4: no Continue button
+2026-12-04 09:21:55 [Profile 4] chat 1/1: loaded after 4 s
+2026-12-04 09:21:55 [Profile 2] chat 1/1: Continue clicked
+2026-12-04 09:21:55 [Profile 2] walk finished
+2026-12-04 09:21:57 [Profile 5] found 3 chats
+2026-12-04 09:21:57 [Profile 3] chat 1/3: loaded after 10 s
+2026-12-04 09:21:57 [Profile 1] chat 1/2: no Continue button
+2026-12-04 09:21:59 [Profile 8] page loaded
+2026-12-04 09:21:59 [Profile 8] walk started (extension v1.7)
+2026-12-04 09:22:00 [Profile 2] no limit -> closing
+2026-12-04 09:22:04 [Profile 6] found 1 chats
+2026-12-04 09:22:04 [Profile 4] chat 1/1: Continue clicked
+2026-12-04 09:22:04 [Profile 4] walk finished
+2026-12-04 09:22:04 [Profile 5] chat 1/3: loaded after 4 s
+2026-12-04 09:22:04 [Default] chat 2/4: loaded after 4 s
+2026-12-04 09:22:04 [Profile 1] chat 2/2: loaded after 4 s
+2026-12-04 09:22:05 [Profile 6] chat 1/1: loaded after 5 s
+2026-12-04 09:22:06 [Profile 3] chat 1/3: Continue clicked
+2026-12-04 09:22:06 [Profile 7] found 4 chats
+2026-12-04 09:22:06 [Profile 9] page loaded
+2026-12-04 09:22:06 [Profile 9] walk started (extension v1.7)
+2026-12-04 09:22:08 [Profile 4] no limit -> closing
+2026-12-04 09:22:09 [Profile 7] chat 1/4: loaded after 4 s
+2026-12-04 09:22:14 [Profile 5] chat 1/3: no Continue button
+2026-12-04 09:22:15 [Default] chat 2/4: no Continue button
+2026-12-04 09:22:16 [Profile 8] found 1 chats
+2026-12-04 09:22:16 [Profile 9] found 2 chats
+2026-12-04 09:22:17 [Profile 1] chat 2/2: no Continue button
+2026-12-04 09:22:17 [Profile 1] walk finished
+2026-12-04 09:22:19 [Profile 6] chat 1/1: no Continue button
+2026-12-04 09:22:19 [Profile 6] walk finished
+2026-12-04 09:22:19 [Profile 3] chat 2/3: loaded after 10 s
+2026-12-04 09:22:21 [Profile 6] clicked "continue" (watcher)
+2026-12-04 09:22:21 [Profile 5] chat 2/3: loaded after 4 s
+2026-12-04 09:22:21 [Profile 8] chat 1/1: loaded after 5 s
+2026-12-04 09:22:22 [Profile 9] chat 1/2: loaded after 5 s
+2026-12-04 09:22:22 [Default] chat 3/4: loaded after 4 s
+2026-12-04 09:22:22 [Profile 1] no limit -> closing
+2026-12-04 09:22:24 [Profile 7] chat 1/4: no Continue button
+2026-12-04 09:22:24 [Profile 6] no limit -> closing
+2026-12-04 09:22:26 [Profile 3] chat 2/3: Continue clicked
+2026-12-04 09:22:30 [Profile 5] chat 2/3: Continue clicked
+2026-12-04 09:22:30 [Profile 9] chat 1/2: Continue clicked
+2026-12-04 09:22:32 [Profile 7] chat 2/4: loaded after 7 s
+2026-12-04 09:22:34 [Profile 3] chat 3/3: loaded after 5 s
+2026-12-04 09:22:34 [Profile 8] chat 1/1: no Continue button
+2026-12-04 09:22:34 [Profile 8] walk finished
+2026-12-04 09:22:35 [Default] chat 3/4: no Continue button
+2026-12-04 09:22:37 [Profile 5] chat 3/3: loaded after 5 s
+2026-12-04 09:22:39 [Profile 8] no limit -> closing
+2026-12-04 09:22:39 [Profile 9] chat 2/2: loaded after 7 s
+2026-12-04 09:22:40 [Profile 7] chat 2/4: Continue clicked
+2026-12-04 09:22:42 [Default] chat 4/4: loaded after 4 s
+2026-12-04 09:22:47 [Profile 7] chat 3/4: loaded after 4 s
+2026-12-04 09:22:47 [Profile 3] chat 3/3: no Continue button
+2026-12-04 09:22:47 [Profile 3] walk finished
+2026-12-04 09:22:50 [Profile 5] chat 3/3: no Continue button
+2026-12-04 09:22:50 [Profile 5] walk finished
+2026-12-04 09:22:52 [Profile 3] no limit -> closing
+2026-12-04 09:22:52 [Profile 9] chat 2/2: no Continue button
+2026-12-04 09:22:52 [Profile 9] walk finished
+2026-12-04 09:22:55 [Default] chat 4/4: no Continue button
+2026-12-04 09:22:55 [Default] walk finished
+2026-12-04 09:22:55 [Profile 5] no limit -> closing
+2026-12-04 09:22:58 [Profile 9] no limit -> closing
+2026-12-04 09:23:00 [Profile 7] chat 3/4: no Continue button
+2026-12-04 09:23:00 [Default] no limit -> closing
+2026-12-04 09:23:07 [Profile 7] chat 4/4: loaded after 4 s
+2026-12-04 09:23:20 [Profile 7] chat 4/4: no Continue button
+2026-12-04 09:23:20 [Profile 7] walk finished
+2026-12-04 09:23:25 [Profile 7] no limit -> closing
+2026-12-04 09:26:58 [-] ===== START: 34 profiles, batch size 10 =====
+2026-12-04 09:26:58 [-] PROBLEM: 'Claude Limit Closer' is NOT installed in: Profile 10 (Thamo Vabo), Profile 11 (ONEX), Profile 13 (Fitfly), Profile 14 (Fitfly), Profile 15 (Himsagor), Profile 17 (Md.Selim), Profile 18 (Fiverr Quick View), Profile 19 (MD. SELIM), Profile 20 (Selim), Profile 21 (MD. SELIM), Profile 22 (bd doctors), Profile 23 (Selim), Profile 24 (RungRang), Profile 25 (Rung Rang), Profile 27 (OJS DB), Profile 28 (oct for deta), Profile 29 (Token Saving), Profile 30 (Webly), Profile 32 (Tools Share), Profile 35 (Work), Profile 36 (Selim Hossen), Profile 38 (debugingclaudematebd)  -> install it
+2026-12-04 09:26:58 [-] starting in 30 seconds anyway; close this window now if you want to fix the profiles above first
+2026-12-04 09:27:28 [-] --- batch 1: Default, Profile 1, Profile 2, Profile 3, Profile 4, Profile 5, Profile 6, Profile 7, Profile 8, Profile 9
+2026-12-04 09:27:29 [Default] page loaded
+2026-12-04 09:27:29 [Default] walk started (extension v1.7)
+2026-12-04 09:27:33 [Profile 1] page loaded
+2026-12-04 09:27:33 [Profile 1] walk started (extension v1.7)
+2026-12-04 09:27:37 [Profile 2] page loaded
+2026-12-04 09:27:37 [Profile 2] walk started (extension v1.7)
+2026-12-04 09:27:38 [Profile 2] LIMIT reached, Chrome closed itself. Text seen: You are out of free messages(opens in new tab) until 2
+2026-12-04 09:27:39 [Default] found 4 chats
+2026-12-04 09:27:42 [Profile 3] page loaded
+2026-12-04 09:27:42 [Profile 3] walk started (extension v1.7)
+2026-12-04 09:27:42 [Profile 1] found 2 chats
+2026-12-04 09:27:43 [Default] chat 1/4: loaded after 4 s
+2026-12-04 09:27:45 [Profile 4] page loaded
+2026-12-04 09:27:45 [Profile 4] walk started (extension v1.7)
+2026-12-04 09:27:48 [Profile 1] chat 1/2: loaded after 5 s
+2026-12-04 09:27:49 [Profile 5] page loaded
+2026-12-04 09:27:49 [Profile 5] walk started (extension v1.7)
+2026-12-04 09:27:52 [Profile 3] found 3 chats
+2026-12-04 09:27:53 [Profile 6] page loaded
+2026-12-04 09:27:53 [Profile 6] walk started (extension v1.7)
+2026-12-04 09:27:55 [Profile 4] found 1 chats
+2026-12-04 09:27:56 [Profile 1] chat 1/2: Continue clicked
+2026-12-04 09:27:56 [Default] chat 1/4: no Continue button
+2026-12-04 09:27:57 [Profile 7] page loaded
+2026-12-04 09:27:57 [Profile 7] walk started (extension v1.7)
+2026-12-04 09:27:59 [Profile 5] found 3 chats
+2026-12-04 09:28:00 [Profile 4] chat 1/1: loaded after 5 s
+2026-12-04 09:28:01 [Profile 8] page loaded
+2026-12-04 09:28:01 [Profile 8] walk started (extension v1.7)
+2026-12-04 09:28:03 [Profile 1] chat 2/2: loaded after 4 s
+2026-12-04 09:28:03 [Profile 6] found 1 chats
+2026-12-04 09:28:03 [Default] chat 2/4: loaded after 4 s
+2026-12-04 09:28:04 [Profile 3] chat 1/3: loaded after 12 s
+2026-12-04 09:28:04 [Profile 5] chat 1/3: loaded after 5 s
+2026-12-04 09:28:06 [Profile 9] page loaded
+2026-12-04 09:28:06 [Profile 9] walk started (extension v1.7)
+2026-12-04 09:28:07 [Profile 7] found 4 chats
+2026-12-04 09:28:08 [Profile 6] chat 1/1: loaded after 5 s
+2026-12-04 09:28:11 [Profile 7] chat 1/4: loaded after 4 s
+2026-12-04 09:28:11 [Profile 8] found 1 chats
+2026-12-04 09:28:11 [Profile 3] chat 1/3: Continue clicked
+2026-12-04 09:28:13 [Profile 6] chat 1/1: Continue clicked
+2026-12-04 09:28:13 [Profile 6] walk finished
+2026-12-04 09:28:14 [Profile 4] chat 1/1: no Continue button
+2026-12-04 09:28:14 [Profile 4] walk finished
+2026-12-04 09:28:15 [Profile 8] chat 1/1: loaded after 4 s
+2026-12-04 09:28:15 [Profile 9] found 2 chats
+2026-12-04 09:28:16 [Profile 1] chat 2/2: no Continue button
+2026-12-04 09:28:16 [Profile 1] walk finished
+2026-12-04 09:28:16 [Default] chat 2/4: no Continue button
+2026-12-04 09:28:17 [Profile 6] no limit -> closing
+2026-12-04 09:28:17 [Profile 5] chat 1/3: no Continue button
+2026-12-04 09:28:17 [Profile 4] no limit -> closing
+2026-12-04 09:28:20 [Profile 8] chat 1/1: Continue clicked
+2026-12-04 09:28:20 [Profile 8] walk finished
+2026-12-04 09:28:20 [Profile 3] chat 2/3: loaded after 6 s
+2026-12-04 09:28:21 [Profile 9] chat 1/2: loaded after 5 s
+2026-12-04 09:28:21 [Profile 1] no limit -> closing
+2026-12-04 09:28:23 [Default] chat 3/4: loaded after 4 s
+2026-12-04 09:28:24 [Profile 7] chat 1/4: no Continue button
+2026-12-04 09:28:24 [Profile 5] chat 2/3: loaded after 4 s
+2026-12-04 09:28:25 [Profile 8] no limit -> closing
+2026-12-04 09:28:31 [Profile 7] chat 2/4: loaded after 4 s
+2026-12-04 09:28:32 [Profile 5] chat 2/3: Continue clicked
+2026-12-04 09:28:33 [Profile 3] chat 2/3: no Continue button
+2026-12-04 09:28:34 [Profile 9] chat 1/2: no Continue button
+2026-12-04 09:28:36 [Default] chat 3/4: no Continue button
+2026-12-04 09:28:39 [Profile 7] chat 2/4: Continue clicked
+2026-12-04 09:28:39 [Profile 5] chat 3/3: loaded after 4 s
+2026-12-04 09:28:41 [Profile 3] chat 3/3: loaded after 5 s
+2026-12-04 09:28:43 [Default] chat 4/4: loaded after 4 s
+2026-12-04 09:28:46 [Profile 7] chat 3/4: loaded after 4 s
+2026-12-04 09:28:50 [Profile 9] chat 2/2: loaded after 13 s
+2026-12-04 09:28:51 [Profile 9] LIMIT reached, Chrome closed itself. Text seen: You are out of free messages(opens in new tab) until 2
+2026-12-04 09:28:52 [Profile 5] chat 3/3: no Continue button
+2026-12-04 09:28:52 [Profile 5] walk finished
+2026-12-04 09:28:55 [Profile 3] chat 3/3: no Continue button
+2026-12-04 09:28:55 [Profile 3] walk finished
+2026-12-04 09:28:56 [Default] chat 4/4: no Continue button
+2026-12-04 09:28:56 [Default] walk finished
+2026-12-04 09:28:57 [Profile 5] no limit -> closing
+2026-12-04 09:28:59 [Profile 7] chat 3/4: no Continue button
+2026-12-04 09:29:00 [Profile 3] no limit -> closing
+2026-12-04 09:29:02 [Default] no limit -> closing
+2026-12-04 09:29:06 [Profile 7] chat 4/4: loaded after 4 s
+2026-12-04 09:29:19 [Profile 7] chat 4/4: no Continue button
+2026-12-04 09:29:19 [Profile 7] walk finished
+2026-12-04 09:29:23 [Profile 7] no limit -> closing
+2026-12-04 09:55:32 [-] ===== START: 34 profiles, batch size 10 =====
+2026-12-04 09:55:33 [-] PROBLEM: 'Claude Limit Closer' is NOT installed in: Profile 10 (Thamo Vabo), Profile 11 (ONEX), Profile 13 (Fitfly), Profile 14 (Fitfly), Profile 15 (Himsagor), Profile 17 (Md.Selim), Profile 18 (Fiverr Quick View), Profile 19 (MD. SELIM), Profile 20 (Selim), Profile 21 (MD. SELIM), Profile 22 (bd doctors), Profile 23 (Selim), Profile 24 (RungRang), Profile 25 (Rung Rang), Profile 27 (OJS DB), Profile 28 (oct for deta), Profile 29 (Token Saving), Profile 30 (Webly), Profile 32 (Tools Share), Profile 35 (Work), Profile 36 (Selim Hossen), Profile 38 (debugingclaudematebd)  -> install it
+2026-12-04 09:55:33 [-] starting in 30 seconds anyway; close this window now if you want to fix the profiles above first
+2026-12-04 09:56:03 [-] --- batch 1: Default, Profile 1, Profile 2, Profile 3, Profile 4, Profile 5, Profile 6, Profile 7, Profile 8, Profile 9
+2026-12-04 09:56:03 [Default] page loaded
+2026-12-04 09:56:03 [Default] walk started (extension v1.8)
+2026-12-04 09:56:05 [Profile 1] page loaded
+2026-12-04 09:56:05 [Profile 1] walk started (extension v1.8)
+2026-12-04 09:56:07 [Profile 2] page loaded
+2026-12-04 09:56:07 [Profile 2] walk started (extension v1.8)
+2026-12-04 09:56:07 [Profile 1] LIMIT reached, Chrome closed itself. Text seen: You are out of free messages(opens in new tab) until 2
+2026-12-04 09:56:08 [Profile 2] LIMIT reached, Chrome closed itself. Text seen: You are out of free messages(opens in new tab) until 2
+2026-12-04 09:56:10 [Profile 3] page loaded
+2026-12-04 09:56:10 [Profile 3] walk started (extension v1.8)
+2026-12-04 09:56:12 [Profile 3] LIMIT reached, Chrome closed itself. Text seen: You are out of free messages(opens in new tab) until 2
+2026-12-04 09:56:12 [Profile 4] page loaded
+2026-12-04 09:56:12 [Profile 4] walk started (extension v1.8)
+2026-12-04 09:56:13 [Default] found 4 chats
+2026-12-04 09:56:13 [Default] STOP: only 0 of 4 chat tabs could be opened
+2026-12-04 09:56:18 [Default] PROBLEM: STOP: only 0 of 4 chat tabs could be opened -> closing anyway
+2026-12-04 09:56:19 [Profile 5] page loaded
+2026-12-04 09:56:19 [Profile 5] walk started (extension v1.8)
+2026-12-04 09:56:23 [Profile 4] STOP: only 0 of 1 chat tabs could be opened
+2026-12-04 09:56:23 [Profile 4] found 1 chats
+2026-12-04 09:56:28 [Profile 4] PROBLEM: STOP: only 0 of 1 chat tabs could be opened -> closing anyway
+2026-12-04 09:56:36 [Profile 8] page loaded
+2026-12-04 09:56:36 [Profile 8] walk started (extension v1.8)
+2026-12-04 09:56:38 [Profile 7] page loaded
+2026-12-04 09:56:38 [Profile 7] walk started (extension v1.8)
+2026-12-04 09:56:43 [Profile 5] found 3 chats
+2026-12-04 09:56:43 [Profile 5] STOP: only 0 of 3 chat tabs could be opened
+2026-12-04 09:56:47 [Profile 5] PROBLEM: STOP: only 0 of 3 chat tabs could be opened -> closing anyway
+2026-12-04 09:56:52 [Profile 8] found 1 chats
+2026-12-04 09:56:52 [Profile 8] STOP: only 0 of 1 chat tabs could be opened
+2026-12-04 09:56:53 [Profile 7] found 4 chats
+2026-12-04 09:56:53 [Profile 7] STOP: only 0 of 4 chat tabs could be opened
+2026-12-04 09:56:53 [Profile 6] page loaded
+2026-12-04 09:56:53 [Profile 6] walk started (extension v1.8)
+2026-12-04 09:56:56 [Profile 9] page loaded
+2026-12-04 09:56:56 [Profile 9] walk started (extension v1.8)
+2026-12-04 09:56:57 [Profile 7] PROBLEM: STOP: only 0 of 4 chat tabs could be opened -> closing anyway
+2026-12-04 09:56:57 [Profile 9] LIMIT reached, Chrome closed itself. Text seen: You are out of free messages(opens in new tab) until 2
+2026-12-04 09:56:58 [Profile 8] PROBLEM: STOP: only 0 of 1 chat tabs could be opened -> closing anyway
+2026-12-04 09:57:03 [Profile 6] found 1 chats
+2026-12-04 09:57:03 [Profile 6] STOP: only 0 of 1 chat tabs could be opened
+2026-12-04 09:57:09 [Profile 6] PROBLEM: STOP: only 0 of 1 chat tabs could be opened -> closing anyway
+2026-12-04 09:57:16 [-] --- batch 2: Profile 10, Profile 11, Profile 12, Profile 13, Profile 14, Profile 15, Profile 16, Profile 17, Profile 18, Profile 19
+2026-12-04 09:57:41 [Profile 12] page loaded
+2026-12-04 09:57:41 [Profile 12] walk started (extension v1.8)
+2026-12-04 09:57:42 [Profile 16] page loaded
+2026-12-04 09:57:42 [Profile 16] walk started (extension v1.8)
+2026-12-04 09:58:31 [Profile 12] found 2 chats
+2026-12-04 09:58:31 [Profile 12] STOP: only 0 of 2 chat tabs could be opened
+2026-12-04 09:58:35 [Profile 12] PROBLEM: STOP: only 0 of 2 chat tabs could be opened -> closing anyway
+2026-12-04 09:59:16 [Profile 16] STOP: 'View all' not found (not loaded, or not logged in)
+2026-12-04 09:59:22 [Profile 16] PROBLEM: STOP: 'View all' not found (not loaded, or not logged in) -> closing anyway
+2026-12-04 10:00:16 [Profile 10] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-04 10:00:18 [Profile 11] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-04 10:00:22 [Profile 13] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-04 10:00:25 [-] ===== START: 34 profiles, batch size 10 =====
+2026-12-04 10:00:26 [-] PROBLEM: 'Claude Limit Closer' is NOT installed in: Profile 20 (Selim), Profile 21 (MD. SELIM), Profile 22 (bd doctors), Profile 23 (Selim), Profile 24 (RungRang), Profile 25 (Rung Rang), Profile 27 (OJS DB), Profile 28 (oct for deta), Profile 29 (Token Saving), Profile 30 (Webly), Profile 32 (Tools Share), Profile 35 (Work), Profile 36 (Selim Hossen), Profile 38 (debugingclaudematebd)  -> install it
+2026-12-04 10:00:26 [-] starting in 30 seconds anyway; close this window now if you want to fix the profiles above first
+2026-12-04 10:00:56 [-] --- batch 1: Default, Profile 1, Profile 2, Profile 3, Profile 4, Profile 5, Profile 6, Profile 7, Profile 8, Profile 9
+2026-12-04 10:00:57 [Default] page loaded
+2026-12-04 10:00:57 [Default] walk started (extension v1.8)
+2026-12-04 10:00:58 [Profile 1] page loaded
+2026-12-04 10:00:58 [Profile 1] walk started (extension v1.8)
+2026-12-04 10:00:59 [Profile 1] LIMIT reached, Chrome closed itself. Text seen: You are out of free messages(opens in new tab) until 2
+2026-12-04 10:01:00 [Profile 2] page loaded
+2026-12-04 10:01:00 [Profile 2] walk started (extension v1.8)
+2026-12-04 10:01:01 [Profile 2] LIMIT reached, Chrome closed itself. Text seen: You are out of free messages(opens in new tab) until 2
+2026-12-04 10:01:02 [Profile 3] page loaded
+2026-12-04 10:01:02 [Profile 3] walk started (extension v1.8)
+2026-12-04 10:01:04 [Profile 3] LIMIT reached, Chrome closed itself. Text seen: You are out of free messages(opens in new tab) until 2
+2026-12-04 10:01:04 [Profile 4] page loaded
+2026-12-04 10:01:04 [Profile 4] walk started (extension v1.8)
+2026-12-04 10:01:06 [Profile 5] page loaded
+2026-12-04 10:01:06 [Profile 5] walk started (extension v1.8)
+2026-12-04 10:01:07 [Default] found 4 chats
+2026-12-04 10:01:07 [Default] STOP: only 0 of 4 chat tabs could be opened
+2026-12-04 10:01:09 [Profile 6] page loaded
+2026-12-04 10:01:09 [Profile 6] walk started (extension v1.8)
+2026-12-04 10:01:10 [Profile 6] LIMIT reached, Chrome closed itself. Text seen: You are out of free messages(opens in new tab) until 2
+2026-12-04 10:01:11 [Profile 7] page loaded
+2026-12-04 10:01:11 [Profile 7] walk started (extension v1.8)
+2026-12-04 10:01:11 [Default] PROBLEM: STOP: only 0 of 4 chat tabs could be opened -> closing anyway
+2026-12-04 10:01:15 [Profile 4] found 1 chats
+2026-12-04 10:01:15 [Profile 4] STOP: only 0 of 1 chat tabs could be opened
+2026-12-04 10:01:15 [Profile 8] page loaded
+2026-12-04 10:01:15 [Profile 8] walk started (extension v1.8)
+2026-12-04 10:01:16 [Profile 9] page loaded
+2026-12-04 10:01:16 [Profile 9] walk started (extension v1.8)
+2026-12-04 10:01:16 [Profile 5] found 3 chats
+2026-12-04 10:01:16 [Profile 5] STOP: only 0 of 3 chat tabs could be opened
+2026-12-04 10:01:17 [Profile 9] LIMIT reached, Chrome closed itself. Text seen: You are out of free messages(opens in new tab) until 2
+2026-12-04 10:01:19 [Profile 4] PROBLEM: STOP: only 0 of 1 chat tabs could be opened -> closing anyway
+2026-12-04 10:01:21 [Profile 7] found 4 chats
+2026-12-04 10:01:21 [Profile 7] STOP: only 0 of 4 chat tabs could be opened
+2026-12-04 10:01:21 [Profile 5] PROBLEM: STOP: only 0 of 3 chat tabs could be opened -> closing anyway
+2026-12-04 10:01:25 [Profile 7] PROBLEM: STOP: only 0 of 4 chat tabs could be opened -> closing anyway
+2026-12-04 10:01:27 [Profile 8] found 1 chats
+2026-12-04 10:01:27 [Profile 8] STOP: only 0 of 1 chat tabs could be opened
+2026-12-04 10:01:32 [Profile 8] PROBLEM: STOP: only 0 of 1 chat tabs could be opened -> closing anyway
+2026-12-04 10:01:37 [-] --- batch 2: Profile 10, Profile 11, Profile 12, Profile 13, Profile 14, Profile 15, Profile 16, Profile 17, Profile 18, Profile 19
+2026-12-04 10:01:38 [Profile 10] page loaded
+2026-12-04 10:01:38 [Profile 10] walk started (extension v1.8)
+2026-12-04 10:01:40 [Profile 11] page loaded
+2026-12-04 10:01:40 [Profile 11] walk started (extension v1.8)
+2026-12-04 10:01:48 [Profile 10] found 2 chats
+2026-12-04 10:01:48 [Profile 10] opened 2 chat tabs
+2026-12-04 10:01:49 [Profile 13] page loaded
+2026-12-04 10:01:49 [Profile 13] walk started (extension v1.8)
+2026-12-04 10:01:50 [Profile 11] found 3 chats
+2026-12-04 10:01:50 [Profile 14] page loaded
+2026-12-04 10:01:50 [Profile 11] opened 3 chat tabs
+2026-12-04 10:01:50 [Profile 14] walk started (extension v1.8)
+2026-12-04 10:01:52 [Profile 15] page loaded
+2026-12-04 10:01:52 [Profile 15] walk started (extension v1.8)
+2026-12-04 10:01:53 [Profile 16] page loaded
+2026-12-04 10:01:53 [Profile 16] walk started (extension v1.8)
+2026-12-04 10:01:59 [Profile 17] page loaded
+2026-12-04 10:01:59 [Profile 17] walk started (extension v1.8)
+2026-12-04 10:02:00 [Profile 18] page loaded
+2026-12-04 10:02:00 [Profile 18] walk started (extension v1.8)
+2026-12-04 10:02:01 [Profile 13] found 1 chats
+2026-12-04 10:02:01 [Profile 13] opened 1 chat tabs
+2026-12-04 10:02:02 [Profile 11] chat 1/3: loaded after 12 s
+2026-12-04 10:02:03 [Profile 16] found 1 chats
+2026-12-04 10:02:03 [Profile 16] STOP: only 0 of 1 chat tabs could be opened
+2026-12-04 10:02:04 [Profile 14] found 2 chats
+2026-12-04 10:02:04 [Profile 14] opened 2 chat tabs
+2026-12-04 10:02:05 [Profile 15] found 1 chats
+2026-12-04 10:02:05 [Profile 15] opened 1 chat tabs
+2026-12-04 10:02:07 [Profile 11] chat 2/3: loaded after 15 s
+2026-12-04 10:02:07 [Profile 10] chat 2/2: loaded after 18 s
+2026-12-04 10:02:07 [Profile 10] chat 1/2: loaded after 19 s
+2026-12-04 10:02:08 [Profile 11] chat 3/3: loaded after 16 s
+2026-12-04 10:02:09 [Profile 16] PROBLEM: STOP: only 0 of 1 chat tabs could be opened -> closing anyway
+2026-12-04 10:02:12 [Profile 18] found 3 chats
+2026-12-04 10:02:12 [Profile 18] opened 3 chat tabs
+2026-12-04 10:02:13 [Profile 17] found 2 chats
+2026-12-04 10:02:13 [Profile 17] opened 2 chat tabs
+2026-12-04 10:02:17 [Profile 11] chat 1/3: no Continue button
+2026-12-04 10:02:18 [Profile 19] page loaded
+2026-12-04 10:02:18 [Profile 19] walk started (extension v1.8)
+2026-12-04 10:02:20 [Profile 11] chat 2/3: no Continue button
+2026-12-04 10:02:21 [Profile 10] chat 1/2: no Continue button
+2026-12-04 10:02:21 [Profile 10] chat 2/2: no Continue button
+2026-12-04 10:02:21 [Profile 11] chat 3/3: no Continue button
+2026-12-04 10:02:21 [Profile 11] walk finished
+2026-12-04 10:02:21 [Profile 10] walk finished
+2026-12-04 10:02:24 [Profile 13] chat 1/1: loaded after 21 s
+2026-12-04 10:02:24 [Profile 14] chat 2/2: loaded after 20 s
+2026-12-04 10:02:28 [Profile 14] chat 1/2: loaded after 21 s
+2026-12-04 10:02:28 [Profile 15] chat 1/1: loaded after 21 s
+2026-12-04 10:02:28 [Profile 10] no limit -> closing
+2026-12-04 10:02:28 [Profile 11] no limit -> closing
+2026-12-04 10:02:30 [Profile 18] chat 1/3: loaded after 17 s
+2026-12-04 10:02:30 [Profile 17] chat 2/2: loaded after 12 s
+2026-12-04 10:02:30 [Profile 18] chat 3/3: loaded after 18 s
+2026-12-04 10:02:30 [Profile 18] chat 2/3: loaded after 18 s
+2026-12-04 10:02:30 [Profile 19] found 2 chats
+2026-12-04 10:02:30 [Profile 19] opened 2 chat tabs
+2026-12-04 10:02:37 [Profile 13] chat 1/1: no Continue button
+2026-12-04 10:02:37 [Profile 13] walk finished
+2026-12-04 10:02:37 [Profile 17] chat 1/2: loaded after 20 s
+2026-12-04 10:02:37 [Profile 14] chat 2/2: no Continue button
+2026-12-04 10:02:40 [Profile 14] chat 1/2: no Continue button
+2026-12-04 10:02:40 [Profile 15] chat 1/1: no Continue button
+2026-12-04 10:02:40 [Profile 15] walk finished
+2026-12-04 10:02:40 [Profile 14] walk finished
+2026-12-04 10:02:46 [Profile 17] chat 2/2: no Continue button
+2026-12-04 10:02:46 [Profile 18] chat 1/3: no Continue button
+2026-12-04 10:02:46 [Profile 18] chat 2/3: no Continue button
+2026-12-04 10:02:46 [Profile 18] chat 3/3: no Continue button
+2026-12-04 10:02:46 [Profile 18] walk finished
+2026-12-04 10:02:46 [Profile 13] no limit -> closing
+2026-12-04 10:02:49 [Profile 15] no limit -> closing
+2026-12-04 10:02:49 [Profile 14] no limit -> closing
+2026-12-04 10:02:53 [Profile 17] chat 1/2: no Continue button
+2026-12-04 10:02:53 [Profile 17] walk finished
+2026-12-04 10:02:54 [Profile 18] no limit -> closing
+2026-12-04 10:02:55 [Profile 19] chat 2/2: loaded after 20 s
+2026-12-04 10:02:55 [Profile 19] chat 1/2: loaded after 20 s
+2026-12-04 10:03:00 [Profile 17] no limit -> closing
+2026-12-04 10:03:09 [Profile 19] chat 2/2: no Continue button
+2026-12-04 10:03:09 [Profile 19] chat 1/2: no Continue button
+2026-12-04 10:03:09 [Profile 19] walk finished
+2026-12-04 10:03:13 [Profile 19] clicked "continue" (watcher)
+2026-12-04 10:03:15 [Profile 19] no limit -> closing
+2026-12-04 10:11:08 [-] ===== START: 34 profiles, batch size 10 =====
+2026-12-04 10:11:08 [-] PROBLEM: 'Claude Limit Closer' is NOT installed in: Profile 20 (Selim), Profile 21 (MD. SELIM), Profile 23 (Selim), Profile 24 (RungRang), Profile 25 (Rung Rang), Profile 27 (OJS DB), Profile 28 (oct for deta), Profile 29 (Token Saving), Profile 30 (Webly), Profile 32 (Tools Share), Profile 35 (Work), Profile 36 (Selim Hossen), Profile 38 (debugingclaudematebd)  -> install it
+2026-12-04 10:11:08 [-] starting in 30 seconds anyway; close this window now if you want to fix the profiles above first
+2026-12-04 10:11:38 [-] --- batch 1: Default, Profile 1, Profile 2, Profile 3, Profile 4, Profile 5, Profile 6, Profile 7, Profile 8, Profile 9
+2026-12-04 10:11:40 [Default] page loaded
+2026-12-04 10:11:40 [Default] walk started (extension v1.9)
+2026-12-04 10:11:41 [Profile 1] page loaded
+2026-12-04 10:11:41 [Profile 1] walk started (extension v1.9)
+2026-12-04 10:11:42 [Profile 1] LIMIT reached, Chrome closed itself. Text seen: You are out of free messages(opens in new tab) until 2
+2026-12-04 10:11:43 [Profile 2] page loaded
+2026-12-04 10:11:43 [Profile 2] walk started (extension v1.9)
+2026-12-04 10:11:45 [Profile 3] page loaded
+2026-12-04 10:11:45 [Profile 3] walk started (extension v1.9)
+2026-12-04 10:11:45 [Profile 2] LIMIT reached, Chrome closed itself. Text seen: You are out of free messages(opens in new tab) until 2
+2026-12-04 10:11:46 [Profile 3] LIMIT reached, Chrome closed itself. Text seen: You are out of free messages(opens in new tab) until 2
+2026-12-04 10:11:47 [Profile 4] page loaded
+2026-12-04 10:11:47 [Profile 4] walk started (extension v1.9)
+2026-12-04 10:11:49 [Profile 5] page loaded
+2026-12-04 10:11:49 [Profile 5] walk started (extension v1.9)
+2026-12-04 10:11:50 [Default] found 4 chats
+2026-12-04 10:11:50 [Default] STOP: only 0 of 4 chat tabs could be opened
+2026-12-04 10:11:51 [Profile 6] page loaded
+2026-12-04 10:11:51 [Profile 6] walk started (extension v1.9)
+2026-12-04 10:11:55 [Default] PROBLEM: STOP: only 0 of 4 chat tabs could be opened -> closing anyway
+2026-12-04 10:11:58 [Profile 6] LIMIT reached, Chrome closed itself. Text seen: You are out of free messages(opens in new tab) until 2
+2026-12-04 10:11:58 [Profile 7] page loaded
+2026-12-04 10:11:58 [Profile 4] found 1 chats
+2026-12-04 10:11:58 [Profile 7] walk started (extension v1.9)
+2026-12-04 10:11:58 [Profile 4] STOP: only 0 of 1 chat tabs could be opened
+2026-12-04 10:12:01 [Profile 5] found 3 chats
+2026-12-04 10:12:01 [Profile 5] STOP: only 0 of 3 chat tabs could be opened
+2026-12-04 10:12:03 [Profile 4] PROBLEM: STOP: only 0 of 1 chat tabs could be opened -> closing anyway
+2026-12-04 10:12:04 [Profile 9] page loaded
+2026-12-04 10:12:04 [Profile 9] walk started (extension v1.9)
+2026-12-04 10:12:04 [Profile 8] page loaded
+2026-12-04 10:12:04 [Profile 8] walk started (extension v1.9)
+2026-12-04 10:12:05 [Profile 9] LIMIT reached, Chrome closed itself. Text seen: You are out of free messages(opens in new tab) until 2
+2026-12-04 10:12:07 [Profile 5] PROBLEM: STOP: only 0 of 3 chat tabs could be opened -> closing anyway
+2026-12-04 10:12:08 [Profile 7] found 4 chats
+2026-12-04 10:12:08 [Profile 7] STOP: only 0 of 4 chat tabs could be opened
+2026-12-04 10:12:14 [Profile 7] PROBLEM: STOP: only 0 of 4 chat tabs could be opened -> closing anyway
+2026-12-04 10:12:16 [Profile 8] found 1 chats
+2026-12-04 10:12:16 [Profile 8] STOP: only 0 of 1 chat tabs could be opened
+2026-12-04 16:32:24 [-] ===== START: 34 profiles, batch size 10 =====
+2026-12-04 16:32:26 [-] PROBLEM: 'Claude Limit Closer' is NOT installed in: Profile 20 (Selim), Profile 21 (MD. SELIM), Profile 23 (Selim), Profile 24 (RungRang), Profile 25 (Rung Rang), Profile 27 (OJS DB), Profile 28 (oct for deta), Profile 29 (Token Saving), Profile 30 (Webly), Profile 32 (Tools Share), Profile 35 (Work), Profile 36 (Selim Hossen), Profile 38 (debugingclaudematebd)  -> install it
+2026-12-04 16:32:26 [-] starting in 30 seconds anyway; close this window now if you want to fix the profiles above first
+2026-12-04 16:32:56 [-] --- batch 1: Default, Profile 1, Profile 2, Profile 3, Profile 4, Profile 5, Profile 6, Profile 7, Profile 8, Profile 9
+2026-12-04 16:33:00 [Default] page loaded
+2026-12-04 16:33:00 [Default] walk started (extension v1.9)
+2026-12-04 16:33:00 [Profile 1] page loaded
+2026-12-04 16:33:00 [Profile 1] walk started (extension v1.9)
+2026-12-04 16:33:04 [Profile 2] walk started (extension v1.9)
+2026-12-04 16:33:04 [Profile 2] page loaded
+2026-12-04 16:33:06 [Profile 3] page loaded
+2026-12-04 16:33:06 [Profile 3] walk started (extension v1.9)
+2026-12-04 16:33:09 [Default] no limit -> closing
+2026-12-04 16:33:10 [Profile 4] page loaded
+2026-12-04 16:33:11 [Profile 4] walk started (extension v1.9)
+2026-12-04 16:33:14 [Profile 1] STOP: only 0 of 2 chat tabs could be opened
+2026-12-04 16:33:19 [Profile 1] found 2 chats
+2026-12-04 16:33:22 [Profile 5] walk started (extension v1.9)
+2026-12-04 16:33:22 [Profile 5] page loaded
+2026-12-04 16:33:25 [Profile 1] PROBLEM: STOP: only 0 of 2 chat tabs could be opened -> closing anyway
+2026-12-04 16:33:34 [Profile 8] page loaded
+2026-12-04 16:33:34 [Profile 8] walk started (extension v1.9)
+2026-12-04 16:33:35 [Profile 4] no limit -> closing
+2026-12-04 16:33:38 [Profile 7] walk started (extension v1.9)
+2026-12-04 16:33:38 [Profile 6] page loaded
+2026-12-04 16:33:38 [Profile 7] page loaded
+2026-12-04 16:33:38 [Profile 6] walk started (extension v1.9)
+2026-12-04 16:33:39 [Profile 9] page loaded
+2026-12-04 16:33:39 [Profile 9] walk started (extension v1.9)
+2026-12-04 16:33:41 [Profile 5] no limit -> closing
+2026-12-04 16:33:45 [Profile 8] no limit -> closing
+2026-12-04 16:33:50 [Profile 2] found 2 chats
+2026-12-04 16:33:50 [Profile 2] STOP: only 0 of 2 chat tabs could be opened
+2026-12-04 16:33:54 [Profile 9] opened 2 chat tabs
+2026-12-04 16:33:55 [Profile 3] STOP: only 0 of 3 chat tabs could be opened
+2026-12-04 16:33:55 [Profile 9] found 2 chats
+2026-12-04 16:33:55 [Profile 3] found 3 chats
+2026-12-04 16:34:01 [Profile 7] opened 4 chat tabs
+2026-12-04 16:34:01 [Profile 3] PROBLEM: STOP: only 0 of 3 chat tabs could be opened -> closing anyway
+2026-12-04 16:34:01 [Profile 2] PROBLEM: STOP: only 0 of 2 chat tabs could be opened -> closing anyway
+2026-12-04 16:34:03 [Profile 7] found 4 chats
+2026-12-04 16:34:03 [Profile 6] found 1 chats
+2026-12-04 16:34:03 [Profile 6] STOP: only 0 of 1 chat tabs could be opened
+2026-12-04 16:34:16 [Profile 6] PROBLEM: STOP: only 0 of 1 chat tabs could be opened -> closing anyway
+2026-12-04 16:34:38 [Profile 9] chat 1/2: loaded after 41 s
+2026-12-04 16:34:42 [Profile 7] chat 1/4: loaded after 32 s
+2026-12-04 16:34:42 [Profile 7] chat 4/4: loaded after 32 s
+2026-12-04 16:34:42 [Profile 7] chat 3/4: loaded after 32 s
+2026-12-04 16:34:55 [Profile 9] chat 2/2: loaded after 54 s
+2026-12-04 16:34:56 [Profile 7] chat 1/4: no Continue button
+2026-12-04 16:34:56 [Profile 7] chat 4/4: no Continue button
+2026-12-04 16:34:56 [Profile 7] chat 3/4: no Continue button
+2026-12-04 16:34:56 [Profile 9] chat 1/2: no Continue button
+2026-12-04 16:35:06 [Profile 7] chat 2/4: loaded after 56 s
+2026-12-04 16:35:09 [Profile 9] chat 2/2: no Continue button
+2026-12-04 16:35:09 [Profile 9] walk finished
+2026-12-04 16:35:15 [Profile 9] no limit -> closing
+2026-12-04 16:35:17 [Profile 7] chat 2/4: no Continue button
+2026-12-04 16:35:20 [Profile 7] walk finished
+2026-12-04 16:35:25 [Profile 7] no limit -> closing
+2026-12-04 16:35:32 [-] --- batch 2: Profile 10, Profile 11, Profile 12, Profile 13, Profile 14, Profile 15, Profile 16, Profile 17, Profile 18, Profile 19
+2026-12-04 16:35:42 [Profile 12] page loaded
+2026-12-04 16:35:42 [Profile 11] walk started (extension v1.9)
+2026-12-04 16:35:42 [Profile 10] walk started (extension v1.9)
+2026-12-04 16:35:42 [Profile 13] walk started (extension v1.9)
+2026-12-04 16:35:42 [Profile 11] page loaded
+2026-12-04 16:35:42 [Profile 12] walk started (extension v1.9)
+2026-12-04 16:35:42 [Profile 10] page loaded
+2026-12-04 16:35:42 [Profile 13] page loaded
+2026-12-04 16:35:44 [Profile 14] page loaded
+2026-12-04 16:35:44 [Profile 14] walk started (extension v1.9)
+2026-12-04 16:35:45 [Profile 15] walk started (extension v1.9)
+2026-12-04 16:35:45 [Profile 15] page loaded
+2026-12-04 16:35:47 [Profile 16] walk started (extension v1.9)
+2026-12-04 16:35:48 [Profile 16] page loaded
+2026-12-04 16:35:49 [Profile 13] no limit -> closing
+2026-12-04 16:35:49 [Profile 11] no limit -> closing
+2026-12-04 16:35:49 [Profile 10] no limit -> closing
+2026-12-04 16:35:49 [Profile 12] no limit -> closing
+2026-12-04 16:35:55 [Profile 17] walk started (extension v1.9)
+2026-12-04 16:35:55 [Profile 18] walk started (extension v1.9)
+2026-12-04 16:35:55 [Profile 19] walk started (extension v1.9)
+2026-12-04 16:35:55 [Profile 18] page loaded
+2026-12-04 16:35:55 [Profile 17] page loaded
+2026-12-04 16:35:56 [Profile 19] page loaded
+2026-12-04 16:35:56 [Profile 16] no limit -> closing
+2026-12-04 16:36:06 [Profile 14] found 2 chats
+2026-12-04 16:36:06 [Profile 14] opened 2 chat tabs
+2026-12-04 16:36:09 [Profile 15] found 1 chats
+2026-12-04 16:36:09 [Profile 15] opened 1 chat tabs
+2026-12-04 16:36:09 [Profile 17] no limit -> closing
+2026-12-04 16:36:11 [Profile 19] no limit -> closing
+2026-12-04 16:36:13 [Profile 18] no limit -> closing
+2026-12-04 16:36:33 [Profile 15] chat 1/1: loaded after 20 s
+2026-12-04 16:36:49 [Profile 15] chat 1/1: no Continue button
+2026-12-04 16:36:49 [Profile 15] walk finished
+2026-12-04 16:36:51 [Profile 14] chat 2/2: loaded after 44 s
+2026-12-04 16:36:58 [Profile 15] no limit -> closing
+2026-12-04 16:37:04 [Profile 14] chat 1/2: loaded after 57 s
+2026-12-04 16:37:10 [Profile 14] chat 2/2: no Continue button
+2026-12-04 16:37:18 [Profile 14] chat 1/2: no Continue button
+2026-12-04 16:37:19 [Profile 14] walk finished
+2026-12-04 16:37:24 [Profile 14] no limit -> closing
+2026-12-04 16:37:24 [Profile 14] clicked "continue" (watcher)
+2026-12-04 16:37:29 [-] --- batch 3: Profile 20, Profile 21, Profile 22, Profile 23, Profile 24, Profile 25, Profile 27, Profile 28, Profile 29, Profile 30
+2026-12-04 16:37:39 [Profile 22] page loaded
+2026-12-04 16:37:39 [Profile 22] walk started (extension v1.9)
+2026-12-04 16:40:06 [Profile 22] found 0 chats
+2026-12-04 16:40:06 [Profile 22] walk finished
+2026-12-04 16:40:10 [Profile 22] no limit -> closing
+2026-12-04 16:40:29 [Profile 20] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-04 16:40:31 [Profile 21] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-04 16:40:35 [Profile 23] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-04 16:40:37 [Profile 24] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-04 16:40:39 [Profile 25] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-04 16:40:41 [Profile 27] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-04 16:40:43 [Profile 28] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-04 16:40:45 [Profile 29] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-04 16:40:47 [Profile 30] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-04 16:40:48 [-] closing leftover Chrome windows of this batch (normal close, not forced)
+2026-12-04 16:41:06 [-] --- batch 4: Profile 32, Profile 35, Profile 36, Profile 38
+2026-12-05 10:21:56 [-] ===== START: 34 profiles, batch size 10 =====
+2026-12-05 10:21:57 [-] PROBLEM: 'Claude Limit Closer' is NOT installed in: Profile 20 (Selim), Profile 21 (MD. SELIM), Profile 23 (Selim), Profile 24 (RungRang), Profile 25 (Rung Rang), Profile 27 (OJS DB), Profile 28 (oct for deta), Profile 29 (Token Saving), Profile 30 (Webly), Profile 32 (Tools Share), Profile 35 (Work), Profile 36 (Selim Hossen), Profile 38 (debugingclaudematebd)  -> install it
+2026-12-05 10:21:57 [-] starting in 30 seconds anyway; close this window now if you want to fix the profiles above first
+2026-12-05 10:22:27 [-] --- batch 1: Default, Profile 1, Profile 2, Profile 3, Profile 4, Profile 5, Profile 6, Profile 7, Profile 8, Profile 9
+2026-12-05 10:22:30 [Default] page loaded
+2026-12-05 10:22:30 [Default] walk started (extension v1.9)
+2026-12-05 10:22:30 [Profile 1] page loaded
+2026-12-05 10:22:30 [Profile 1] walk started (extension v1.9)
+2026-12-05 10:22:33 [Profile 2] page loaded
+2026-12-05 10:22:34 [Profile 2] walk started (extension v1.9)
+2026-12-05 10:22:58 [Default] opened 4 chat tabs
+2026-12-05 10:23:01 [Default] found 4 chats
+2026-12-05 10:23:04 [Profile 3] page loaded
+2026-12-05 10:23:11 [Profile 3] walk started (extension v1.9)
+2026-12-05 10:23:18 [Profile 1] found 2 chats
+2026-12-05 10:23:18 [Profile 1] STOP: only 0 of 2 chat tabs could be opened
+2026-12-05 10:23:18 [Profile 2] found 2 chats
+2026-12-05 10:23:18 [Profile 2] STOP: only 0 of 2 chat tabs could be opened
+2026-12-05 10:23:18 [Profile 4] page loaded
+2026-12-05 10:23:19 [Profile 5] page loaded
+2026-12-05 10:23:19 [Profile 4] walk started (extension v1.9)
+2026-12-05 10:23:20 [Profile 8] page loaded
+2026-12-05 10:23:20 [Profile 5] walk started (extension v1.9)
+2026-12-05 10:23:20 [Profile 6] page loaded
+2026-12-05 10:23:20 [Profile 9] page loaded
+2026-12-05 10:23:20 [Profile 6] walk started (extension v1.9)
+2026-12-05 10:23:20 [Profile 7] page loaded
+2026-12-05 10:23:20 [Profile 8] walk started (extension v1.9)
+2026-12-05 10:23:20 [Profile 7] walk started (extension v1.9)
+2026-12-05 10:23:20 [Profile 9] walk started (extension v1.9)
+2026-12-05 10:23:21 [Profile 1] PROBLEM: STOP: only 0 of 2 chat tabs could be opened -> closing anyway
+2026-12-05 10:23:21 [Profile 2] PROBLEM: STOP: only 0 of 2 chat tabs could be opened -> closing anyway
+2026-12-05 10:23:34 [Profile 9] found 2 chats
+2026-12-05 10:23:34 [Profile 9] opened 2 chat tabs
+2026-12-05 10:24:04 [Profile 8] opened 1 chat tabs
+2026-12-05 10:24:04 [Profile 5] opened 3 chat tabs
+2026-12-05 10:24:04 [Profile 6] found 1 chats
+2026-12-05 10:24:04 [Profile 6] STOP: only 0 of 1 chat tabs could be opened
+2026-12-05 10:24:04 [Profile 7] found 4 chats
+2026-12-05 10:24:04 [Profile 5] found 3 chats
+2026-12-05 10:24:04 [Profile 8] found 1 chats
+2026-12-05 10:24:04 [Profile 7] opened 4 chat tabs
+2026-12-05 10:24:04 [Profile 3] found 3 chats
+2026-12-05 10:24:04 [Profile 3] STOP: only 0 of 3 chat tabs could be opened
+2026-12-05 10:24:06 [Default] chat 4/4: loaded after 48 s
+2026-12-05 10:24:08 [Profile 3] PROBLEM: STOP: only 0 of 3 chat tabs could be opened -> closing anyway
+2026-12-05 10:24:11 [Profile 6] PROBLEM: STOP: only 0 of 1 chat tabs could be opened -> closing anyway
+2026-12-05 10:24:11 [Default] chat 1/4: loaded after 52 s
+2026-12-05 10:24:11 [Default] chat 2/4: loaded after 52 s
+2026-12-05 10:24:11 [Default] chat 3/4: loaded after 66 s
+2026-12-05 10:24:21 [Default] chat 4/4: no Continue button
+2026-12-05 10:24:24 [Default] chat 2/4: no Continue button
+2026-12-05 10:24:24 [Default] chat 1/4: no Continue button
+2026-12-05 10:24:29 [Default] chat 3/4: no Continue button
+2026-12-05 10:24:29 [Default] walk finished
+2026-12-05 10:24:37 [Default] no limit -> closing
+2026-12-05 10:24:49 [Profile 8] chat 1/1: loaded after 29 s
+2026-12-05 10:24:49 [Profile 5] chat 3/3: loaded after 29 s
+2026-12-05 10:25:01 [Profile 7] chat 4/4: loaded after 48 s
+2026-12-05 10:25:01 [Profile 5] chat 2/3: loaded after 48 s
+2026-12-05 10:25:01 [Profile 5] chat 1/3: loaded after 48 s
+2026-12-05 10:25:01 [Profile 7] chat 1/4: loaded after 49 s
+2026-12-05 10:25:01 [Profile 8] chat 1/1: no Continue button
+2026-12-05 10:25:01 [Profile 8] walk finished
+2026-12-05 10:25:01 [Profile 5] chat 3/3: no Continue button
+2026-12-05 10:25:01 [Profile 7] chat 2/4: loaded after 53 s
+2026-12-05 10:25:02 [Profile 8] no limit -> closing
+2026-12-05 10:25:06 [Profile 9] chat 1/2: NOT loaded after 90 s
+2026-12-05 10:25:06 [Profile 9] chat 2/2: NOT loaded after 90 s
+2026-12-05 10:25:07 [Profile 7] chat 3/4: loaded after 61 s
+2026-12-05 10:25:07 [Profile 5] chat 2/3: no Continue button
+2026-12-05 10:25:07 [Profile 7] chat 4/4: no Continue button
+2026-12-05 10:25:07 [Profile 5] chat 1/3: no Continue button
+2026-12-05 10:25:07 [Profile 5] walk finished
+2026-12-05 10:25:08 [Profile 7] chat 1/4: no Continue button
+2026-12-05 10:25:11 [Profile 5] no limit -> closing
+2026-12-05 10:25:12 [Profile 7] chat 2/4: no Continue button
+2026-12-05 10:25:19 [Profile 9] chat 1/2: no Continue button
+2026-12-05 10:25:19 [Profile 9] chat 2/2: no Continue button
+2026-12-05 10:25:20 [Profile 9] walk finished
+2026-12-05 10:25:20 [Profile 7] chat 3/4: no Continue button
+2026-12-05 10:25:22 [Profile 7] walk finished
+2026-12-05 10:25:28 [Profile 4] found 0 chats
+2026-12-05 10:25:28 [Profile 7] no limit -> closing
+2026-12-05 10:25:28 [Profile 9] no limit -> closing
+2026-12-05 10:25:28 [Profile 4] walk finished
+2026-12-05 10:25:40 [Profile 4] no limit -> closing
+2026-12-05 10:25:46 [-] --- batch 2: Profile 10, Profile 11, Profile 12, Profile 13, Profile 14, Profile 15, Profile 16, Profile 17, Profile 18, Profile 19
+2026-12-05 10:25:47 [Profile 10] page loaded
+2026-12-05 10:25:47 [Profile 10] walk started (extension v1.9)
+2026-12-05 10:25:51 [Profile 11] page loaded
+2026-12-05 10:25:55 [Profile 11] walk started (extension v1.9)
+2026-12-05 10:26:14 [Profile 10] found 2 chats
+2026-12-05 10:26:14 [Profile 10] opened 2 chat tabs
+2026-12-05 10:26:16 [Profile 12] page loaded
+2026-12-05 10:26:16 [Profile 12] walk started (extension v1.9)
+2026-12-05 10:26:17 [Profile 17] page loaded
+2026-12-05 10:26:17 [Profile 16] page loaded
+2026-12-05 10:26:17 [Profile 18] page loaded
+2026-12-05 10:26:18 [Profile 14] page loaded
+2026-12-05 10:26:18 [Profile 17] walk started (extension v1.9)
+2026-12-05 10:26:18 [Profile 13] walk started (extension v1.9)
+2026-12-05 10:26:18 [Profile 13] page loaded
+2026-12-05 10:26:18 [Profile 16] walk started (extension v1.9)
+2026-12-05 10:26:18 [Profile 19] page loaded
+2026-12-05 10:26:18 [Profile 15] walk started (extension v1.9)
+2026-12-05 10:26:18 [Profile 15] page loaded
+2026-12-05 10:26:18 [Profile 14] walk started (extension v1.9)
+2026-12-05 10:26:18 [Profile 19] walk started (extension v1.9)
+2026-12-05 10:26:18 [Profile 18] walk started (extension v1.9)
+2026-12-05 10:26:41 [Profile 11] found 3 chats
+2026-12-05 10:26:41 [Profile 11] opened 3 chat tabs
+2026-12-05 10:26:42 [Profile 19] found 2 chats
+2026-12-05 10:26:42 [Profile 19] opened 2 chat tabs
+2026-12-05 10:27:02 [Profile 10] chat 2/2: loaded after 46 s
+2026-12-05 10:27:15 [Profile 12] opened 2 chat tabs
+2026-12-05 10:27:17 [Profile 12] found 2 chats
+2026-12-05 10:27:17 [Profile 17] found 2 chats
+2026-12-05 10:27:17 [Profile 13] found 1 chats
+2026-12-05 10:27:17 [Profile 13] opened 1 chat tabs
+2026-12-05 10:27:17 [Profile 18] found 3 chats
+2026-12-05 10:27:17 [Profile 14] found 2 chats
+2026-12-05 10:27:17 [Profile 18] opened 3 chat tabs
+2026-12-05 10:27:17 [Profile 15] found 1 chats
+2026-12-05 10:27:17 [Profile 15] opened 1 chat tabs
+2026-12-05 10:27:17 [Profile 17] opened 2 chat tabs
+2026-12-05 10:27:17 [Profile 14] opened 2 chat tabs
+2026-12-05 10:27:18 [Profile 10] chat 2/2: no Continue button
+2026-12-05 10:27:27 [Profile 10] chat 1/2: loaded after 67 s
+2026-12-05 10:27:49 [Profile 10] chat 1/2: no Continue button
+2026-12-05 10:27:49 [Profile 10] walk finished
+2026-12-05 10:27:49 [Profile 16] found 1 chats
+2026-12-05 10:27:49 [Profile 16] STOP: only 0 of 1 chat tabs could be opened
+2026-12-05 10:27:53 [Profile 16] PROBLEM: STOP: only 0 of 1 chat tabs could be opened -> closing anyway
+2026-12-05 10:28:07 [Profile 10] no limit -> closing
+2026-12-05 10:28:13 [Profile 11] chat 1/3: loaded after 83 s
+2026-12-05 10:28:21 [Profile 11] chat 3/3: loaded after 89 s
+2026-12-05 10:28:21 [Profile 11] chat 2/3: NOT loaded after 91 s
+2026-12-05 10:28:21 [Profile 19] chat 2/2: NOT loaded after 90 s
+2026-12-05 10:28:21 [Profile 19] chat 1/2: NOT loaded after 90 s
+2026-12-05 10:28:22 [Profile 11] chat 1/3: no Continue button
+2026-12-05 10:28:28 [Profile 11] chat 3/3: no Continue button
+2026-12-05 10:28:31 [Profile 18] chat 2/3: loaded after 70 s
+2026-12-05 10:28:31 [Profile 18] chat 3/3: loaded after 70 s
+2026-12-05 10:28:31 [Profile 11] chat 2/3: no Continue button
+2026-12-05 10:28:31 [Profile 11] walk finished
+2026-12-05 10:28:31 [Profile 19] chat 2/2: no Continue button
+2026-12-05 10:28:31 [Profile 19] chat 1/2: no Continue button
+2026-12-05 10:28:31 [Profile 19] walk finished
+2026-12-05 10:28:32 [Profile 12] chat 1/2: loaded after 72 s
+2026-12-05 10:28:32 [Profile 12] chat 2/2: loaded after 72 s
+2026-12-05 10:28:32 [Profile 15] chat 1/1: loaded after 72 s
+2026-12-05 10:28:36 [Profile 11] no limit -> closing
+2026-12-05 10:28:37 [Profile 19] no limit -> closing
+2026-12-05 10:28:37 [Profile 14] chat 1/2: loaded after 77 s
+2026-12-05 10:28:39 [Profile 18] chat 1/3: loaded after 78 s
+2026-12-05 10:28:44 [Profile 14] chat 2/2: loaded after 83 s
+2026-12-05 10:28:44 [Profile 17] chat 2/2: loaded after 83 s
+2026-12-05 10:28:44 [Profile 13] chat 1/1: loaded after 83 s
+2026-12-05 10:28:44 [Profile 17] chat 1/2: loaded after 84 s
+2026-12-05 10:28:44 [Profile 18] chat 2/3: no Continue button
+2026-12-05 10:28:45 [Profile 18] chat 3/3: no Continue button
+2026-12-05 10:28:45 [Profile 12] chat 2/2: no Continue button
+2026-12-05 10:28:45 [Profile 15] chat 1/1: no Continue button
+2026-12-05 10:28:46 [Profile 15] walk finished
+2026-12-05 10:28:49 [Profile 12] chat 1/2: no Continue button
+2026-12-05 10:28:49 [Profile 12] walk finished
+2026-12-05 10:28:50 [Profile 14] chat 1/2: no Continue button
+2026-12-05 10:28:51 [Profile 18] chat 1/3: no Continue button
+2026-12-05 10:28:52 [Profile 15] no limit -> closing
+2026-12-05 10:28:55 [Profile 18] walk finished
+2026-12-05 10:28:55 [Profile 12] no limit -> closing
+2026-12-05 10:28:57 [Profile 14] walk finished
+2026-12-05 10:28:57 [Profile 17] chat 2/2: no Continue button
+2026-12-05 10:28:57 [Profile 13] chat 1/1: no Continue button
+2026-12-05 10:28:57 [Profile 14] chat 2/2: no Continue button
+2026-12-05 10:28:58 [Profile 13] walk finished
+2026-12-05 10:28:58 [Profile 17] chat 1/2: no Continue button
+2026-12-05 10:28:58 [Profile 17] walk finished
+2026-12-05 10:28:59 [Profile 18] no limit -> closing
+2026-12-05 10:29:03 [Profile 14] no limit -> closing
+2026-12-05 10:29:03 [Profile 13] no limit -> closing
+2026-12-05 10:29:07 [Profile 17] no limit -> closing
+2026-12-05 10:29:13 [-] --- batch 3: Profile 20, Profile 21, Profile 22, Profile 23, Profile 24, Profile 25, Profile 27, Profile 28, Profile 29, Profile 30
+2026-12-05 10:29:19 [Profile 22] page loaded
+2026-12-05 10:29:19 [Profile 22] walk started (extension v1.9)
+2026-12-05 10:31:02 [Profile 22] found 0 chats
+2026-12-05 10:31:02 [Profile 22] walk finished
+2026-12-05 10:31:06 [Profile 22] no limit -> closing
+2026-12-05 10:32:14 [Profile 20] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-05 10:32:16 [Profile 21] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-05 10:32:20 [Profile 23] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-05 10:32:22 [Profile 24] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-05 10:32:24 [Profile 25] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-05 10:32:26 [Profile 27] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-05 10:32:28 [Profile 28] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-05 10:32:30 [Profile 29] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-05 10:32:32 [Profile 30] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-05 10:32:32 [-] closing leftover Chrome windows of this batch (normal close, not forced)
+2026-12-05 10:32:47 [-] --- batch 4: Profile 32, Profile 35, Profile 36, Profile 38
+2026-12-05 10:35:47 [Profile 32] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-05 10:35:49 [Profile 35] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-05 10:35:51 [Profile 36] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-05 10:35:54 [Profile 38] no answer from the extension after 180 s - not installed in this profile, or the page is very slow
+2026-12-05 10:35:54 [-] closing leftover Chrome windows of this batch (normal close, not forced)
+2026-12-05 10:36:09 [-] ===== FINISHED: {'closed': 16, 'problem': 5, 'no extension': 13} =====
+2026-12-05 10:36:09 [-] CHECK these profiles (see the lines above): Profile 1, Profile 2, Profile 3, Profile 6, Profile 16, Profile 20, Profile 21, Profile 23, Profile 24, Profile 25, Profile 27, Profile 28, Profile 29, Profile 30, Profile 32, Profile 35, Profile 36, Profile 38
