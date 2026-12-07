@@ -1,4 +1,4 @@
-# Section 1: Claude Limit Closer - notes (extension v2.6, launcher.py v2.6)
+# Section 1: Claude Limit Closer - notes (extension v2.7, launcher.py v2.7)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
@@ -43,7 +43,8 @@ Remove the old claude_background_continue extension (double clicks). Close Chrom
   - `launcher.bat` tries `py`, then `python`.
   - launcher.py answers only requests with header `X-CLC: 1` (sent by background.js); OPTIONS and no-header requests get 403; no CORS header. Extension and launcher must be updated together.
   - Whole-page text is read once per second only when the page changed (5 s when idle).
-- Known, NOT fixed yet: (a) page reload in the middle of a walk: the walk is not resumed; it is reported as `PROBLEM: not-started: page is ...` and the remaining chats are skipped; (b) logged-out profile is reported as `PROBLEM` (not counted as closed) but still closes after 3 s; (c) English only ("View all", limit text): other languages need the real page texts first, not guessed.
+- Known, NOT fixed yet: (a) page reload in the middle of a walk: the walk is not resumed. Since 2.7 it is reported as `PROBLEM: not-started: this window already did its walk (page reloaded?)` (before 2.7 it was wrongly reported as ok); (b) logged-out profile (the page goes to /login) is reported as `PROBLEM` and closes at once; (c) English only ("View all", limit text): other languages need the real page texts first, not guessed; (d) a /new page WITHOUT a "View all" link (brand-new account with no chats, or a human-check page) waits up to `T.maxPage` = 600 s and holds its whole batch (owner chose long waits for slow internet; not changed). Found by code reading, NOT seen in a real log.
+- 2.7: when a chat tab cannot be opened, the log now shows the browser's own reason (`could not open a chat tab: ...`). Before, only "only 0 of N chat tabs could be opened" was logged and the cause (see the 2026-12-04/05 logs) stayed unknown. READ THAT LINE FIRST if it appears.
 - Covered windows (10 at once) may run slowly; check the log.
 
 ## Real Chrome test (2026-12-04, Windows, 10 profiles, extension 1.7)
@@ -62,7 +63,7 @@ Remove the old claude_background_continue extension (double clicks). Close Chrom
 - Send only changed files, not the whole zip. Final package name: ClaudeLimitCloser-vX.Y.zip.
 - Extension is installed by hand, once per profile (owner decided 2026-11-27). Do NOT build auto-loading from one folder.
 
-## Current problems (2026-11-27)
+## History of old problems (2026-11-27, ARCHIVE - mostly solved in 1.5-2.x; kept for the reasoning)
 - Owner reports: the Continue / Try again click after the free limit "does not work at all" (also with extension 1.3 installed and enabled, screenshot of a paused chat).
   Cause not found: in a simulated copy of that page v1.3 did click. So v1.4 changes two things, tested only in the simulated page (jsdom), not in real Chrome:
   1. Button matching now uses the same rules as the old extension (name from text / aria-label / title, invisible characters ignored, limit text up to 12 levels above the button).
@@ -75,7 +76,7 @@ Remove the old claude_background_continue extension (double clicks). Close Chrom
 - Logs only reach `launcher.log` while `launcher.py` is running.
 - Slow internet (v1.3): the walk waits for every chat and the chat list to load (up to 300 s since 2.4; first page, "View all" and the list up to 600 s); load times are logged ("loaded after N s").
 - Slow internet (owner, 2026-12-07): wait until the window has really loaded. 2.4 raised: first page and list 60-90 -> 600 s, chat page 90 -> 300 s, group 180 -> 480 s, `NO_EXTENSION_SECONDS` 180 -> 600, `PROFILE_MAX_SECONDS` 15 -> 45 min, `BATCH_MAX_SECONDS` 25 -> 60 min. NOT tested on real slow internet.
-- Next check: owner runs `launcher.bat` with `BATCH_SIZE = 2` and sends `launcher.log`.
+- (Old note, done long ago: run with a small `BATCH_SIZE` and send `launcher.log`.)
 
 ## 1.8 test status
 - Tested in real Chromium on Linux with the real extension + real launcher request handler against FAKE claude.ai pages: 4 and 20 chats (all clicked), limit in one chat (profile closed at once), 0 chats. Not tested on real claude.ai: whether background (hidden) tabs render the chat and the Continue bar, whether many Continues at once are accepted, and RAM use with 10 profiles. Next: run with `BATCH_SIZE = 2` and read `launcher.log`.

@@ -244,22 +244,7 @@
     ));
   }
 
-  // slow internet: do not leave a chat / list before it has really loaded
-  async function waitChatLoaded(titleBefore) {
-    const t0 = Date.now();
-    let last = -1, same = 0, titleOk = false;
-    while (Date.now() - t0 < T.maxLoad) {
-      await sleep(1000);
-      if (limitShown()) return true;
-      if (!location.pathname.startsWith("/chat/")) continue;
-      if (document.title !== titleBefore) titleOk = true;
-      const len = document.body ? document.body.innerText.length : 0;
-      same = len === last ? same + 1 : 0;
-      last = len;
-      if (document.readyState === "complete" && same >= 3 && (titleOk || Date.now() - t0 > T.loadNoTitle)) return true;
-    }
-    return false;
-  }
+  // slow internet: do not leave the chat list before it has really loaded
   async function waitListLoaded() {
     const t0 = Date.now();
     let last = -1, same = 0;
@@ -318,7 +303,7 @@
     for (let from = 0; from < urls.length; from += T.tabsAtOnce) {
       const group = urls.slice(from, from + T.tabsAtOnce);
       const upTo = from + group.length; // chats 1..upTo must be finished before the next group
-      const opened = await ask({ type: "openTabs", urls: group, activeFirst: true });
+      const opened = await ask({ type: "openTabs", urls: group, activeFirst: true, profile: PROFILE || "manual" });
       if (opened !== group.length) return stop(`only ${opened || 0} of ${group.length} chat tabs could be opened (chats ${from + 1}-${upTo} of ${urls.length})`);
       log(`opened chat tabs ${from + 1}-${upTo} of ${urls.length}`);
       const end = Date.now() + T.maxTabs;
@@ -412,7 +397,11 @@
             walkDone = true;
           });
       else {
-        walkStatus = "ok";
+        // 2.7: this window already did its walk (the page was reloaded in the middle of it, or a second
+        // start page was opened). The walk is NOT repeated, so say so: launcher.py logs it as PROBLEM
+        // (before 2.7 this was reported as "ok" and the unvisited chats went unnoticed)
+        walkStatus = "not-started: this window already did its walk (page reloaded?)";
+        log("STOP: " + walkStatus);
         walkDone = true;
       }
     });
