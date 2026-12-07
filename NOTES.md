@@ -1,5 +1,7 @@
 # chrome_manager - handoff notes
 
+**New session? Read `BOOTSTRAP.md` first (short start-up guide), then this file.**
+
 **RULE: এই repository-তে ৪টি independent development line আছে। কোনো line বদলালে সেই line-এর README/CHANGELOG/NOTES/VERSION এবং root README একই commit-এ update করতে হবে। Section 1-এ Script (launcher.py) ও Browser Extension-এর version সবসময় একই নম্বর থাকবে (মালিকের সিদ্ধান্ত, ২০২৬-১২-০৬; ২.০ থেকে)। অন্য section-এর code reuse/call করা যাবে না; আলাদা folder-এ independent copy রাখতে হবে।**
 
 ## Owner is non-technical
@@ -9,7 +11,7 @@ Owner-কে সহজ বাংলায় সংক্ষেপে বলতে 
 - 1-script-extension/ - Section 1: Python launcher + Chrome Browser Extension. Launcher 2.6; Extension 2.6.
 - 2-ten-profile-limit/ - Section 2: Python tool that opens profiles in batches of 10, watches the free-limit message, and does not enter chats or click Continue.
 - 3-auto-continue-limit/ - Section 3: Python/UI Automation tool; one profile at a time, chat scan, Continue/Try again, limit detection and reset memory. Current version 3.0.2.
-- 4-display-pixel-safe/ - Section 4: independent Python/UI Automation line focused on structural target selection across display sizes, resolutions and DPI. Current version 4.1.1.
+- 4-display-pixel-safe/ - Section 4: independent Python/UI Automation line focused on structural target selection across display sizes, resolutions and DPI. Current version 4.1.4.
 
 **All four sections are TOTALLY independent.** Each folder holds its own copy of every file it needs. Never make one section import, call or point to another section's files. When fixing a copied program, change and record it only in that section.
 - Folder names start with section number (1-, 2-, 3-, 4-). All four are active development lines.
