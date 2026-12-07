@@ -1,0 +1,23 @@
+# Owner rule (2026-12-07): a branch whose work is finished must be deleted automatically.
+# When a pull request is MERGED, its branch is deleted. (`main` is never touched.)
+name: Delete merged branch
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write
+
+jobs:
+  delete:
+    if: github.event.pull_request.merged == true && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref != 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete the head branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          gh api -X DELETE "repos/$REPO/git/refs/heads/$BRANCH" && echo "deleted: $BRANCH"
