@@ -54,7 +54,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === "openTabs" && winId != null) {
     Promise.all(
       msg.urls.map((url, i) =>
-        chrome.tabs.create({ windowId: winId, url, active: !!msg.activeFirst && i === 0 }).then(() => 1, () => 0)
+        chrome.tabs.create({ windowId: winId, url, active: !!msg.activeFirst && i === 0 }).then(
+          () => 1,
+          (e) => {
+            // 2.7: the reason used to be thrown away, so the log only said "0 of N chat tabs could be opened"
+            call(`/log?profile=${q(msg.profile)}&msg=${q("could not open a chat tab: " + ((e && e.message) || e))}`);
+            return 0;
+          }
+        )
       )
     ).then((r) => sendResponse(r.reduce((a, b) => a + b, 0)));
     return true;
