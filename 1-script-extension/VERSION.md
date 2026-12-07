@@ -1,5 +1,5 @@
 # Version Identity — Section 1
 
-Script/Launcher: 2.5
-Browser Extension: 2.5
-Compatibility: launcher 2.5 ↔ extension 2.5 (both send/require the header `X-CLC: 1`, introduced in 1.3.1 / 1.7). Update both together. Owner's decision (2026-12-06): from 2.0 on, Script and Extension always carry the SAME version number.
+Script/Launcher: 2.6
+Browser Extension: 2.6
+Compatibility: launcher 2.6 ↔ extension 2.6 (both send/require the header `X-CLC: 1`, introduced in 1.3.1 / 1.7). Update both together. Owner's decision (2026-12-06): from 2.0 on, Script and Extension always carry the SAME version number.
