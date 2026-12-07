@@ -1,0 +1,33 @@
+# ONE-TIME helper (owner request 2026-12-07): deletes every branch except `main`.
+# Run it once from the Actions tab ("Delete old branches" -> Run workflow), then it is removed again.
+name: Delete old branches
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete all branches except main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -u
+          deleted=0; failed=0
+          for b in $(gh api "repos/$REPO/branches" --paginate --jq '.[].name'); do
+            if [ "$b" = "main" ]; then continue; fi
+            if gh api -X DELETE "repos/$REPO/git/refs/heads/$b" >/dev/null 2>&1; then
+              echo "deleted: $b"; deleted=$((deleted+1))
+            else
+              echo "FAILED:  $b"; failed=$((failed+1))
+            fi
+          done
+          echo "deleted=$deleted failed=$failed"
+          echo "--- branches left:"
+          gh api "repos/$REPO/branches" --paginate --jq '.[].name'
+          [ "$failed" -eq 0 ]

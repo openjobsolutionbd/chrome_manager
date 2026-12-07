@@ -36,7 +36,8 @@ Read the relevant section NOTES.md before changing that version.
 7. Record active work here and remove the entry when finished.
 
 ## Active work
-- None. The four-version adversarial audit and CI validation are complete. Real Windows/Chrome multi-display validation remains a documented follow-up.
+- (2026-12-07) One-time workflow `.github/workflows/delete-old-branches.yml` (owner asked to delete all branches except main). Owner runs it once from the Actions tab; then REMOVE the workflow file and this line.
+- Otherwise none. The four-version adversarial audit and CI validation are complete. Real Windows/Chrome multi-display validation remains a documented follow-up.
 
 ## Open for later
 - Section 2 (10 Profile + Limit): owner previously asked not to change the Close_All Enter-key behavior yet. Known risk: helper may send Enter when foreground focus is elsewhere. Do not change without owner approval.
