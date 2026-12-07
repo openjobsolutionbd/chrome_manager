@@ -1,4 +1,4 @@
-# Section 1: Claude Limit Closer - notes (extension v2.7, launcher.py v2.7)
+# Section 1: Claude Limit Closer - notes (extension v2.8, launcher.py v2.8)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
@@ -44,6 +44,7 @@ Remove the old claude_background_continue extension (double clicks). Close Chrom
   - launcher.py answers only requests with header `X-CLC: 1` (sent by background.js); OPTIONS and no-header requests get 403; no CORS header. Extension and launcher must be updated together.
   - Whole-page text is read once per second only when the page changed (5 s when idle).
 - Known, NOT fixed yet: (a) page reload in the middle of a walk: the walk is not resumed. Since 2.7 it is reported as `PROBLEM: not-started: this window already did its walk (page reloaded?)` (before 2.7 it was wrongly reported as ok); (b) logged-out profile (the page goes to /login) is reported as `PROBLEM` and closes at once; (c) English only ("View all", limit text): other languages need the real page texts first, not guessed; (d) a /new page WITHOUT a "View all" link (brand-new account with no chats, or a human-check page) waits up to `T.maxPage` = 600 s and holds its whole batch (owner chose long waits for slow internet; not changed). Found by code reading, NOT seen in a real log.
+- 2.8: `launcher.log` trims itself at every start (`LOG_KEEP_DAYS` = 3, `LOG_MAX_BYTES` = 1 MB; `trim_log()` in launcher.py). Older lines are gone, so send the owner's log soon after a run.
 - 2.7: when a chat tab cannot be opened, the log now shows the browser's own reason (`could not open a chat tab: ...`). Before, only "only 0 of N chat tabs could be opened" was logged and the cause (see the 2026-12-04/05 logs) stayed unknown. READ THAT LINE FIRST if it appears.
 - Covered windows (10 at once) may run slowly; check the log.
 

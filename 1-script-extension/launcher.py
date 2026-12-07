@@ -1,4 +1,4 @@
-# launcher.py (v2.7)  -  opens Chrome profiles in batches of 3.
+# launcher.py (v2.8)  -  opens Chrome profiles in batches of 3.
 # The extension (claude_limit_closer) does the clicking and closes Chrome when
 # the limit message shows. This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -18,6 +18,8 @@ PORT = 8765
 URL = "https://claude.ai/new"
 PROFILES = []              # empty = all profiles found in Chrome; or e.g. ["Default", "Profile 1"]
 LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "launcher.log")
+LOG_KEEP_DAYS = 3          # 2.8: at every start, log lines older than this many days are deleted
+LOG_MAX_BYTES = 1_000_000  # 2.8: and the log is cut to its newest ~1 MB if it is still bigger
 # ------------------------------------------
 
 state = {}
@@ -34,6 +36,39 @@ def log(p, msg):
         with open(LOG_FILE, "a", encoding="utf-8") as f:
             f.write(line + "\n")
     except OSError:
+        pass
+
+
+def trim_log():
+    """2.8: keep launcher.log small. Runs once at start-up: drops lines older than LOG_KEEP_DAYS
+    and, if the file is still bigger than LOG_MAX_BYTES, keeps only its newest lines. A failure here
+    never stops the launcher (the log just stays as it is)."""
+    try:
+        if not os.path.exists(LOG_FILE):
+            return
+        with open(LOG_FILE, encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+        cutoff = time.time() - LOG_KEEP_DAYS * 86400
+        keep, ok = [], True
+        for ln in lines:
+            try:
+                ok = time.mktime(time.strptime(ln[:19], "%Y-%m-%d %H:%M:%S")) >= cutoff
+            except ValueError:
+                pass  # a line without a time stamp stays with the line before it
+            if ok:
+                keep.append(ln)
+        size, start = 0, len(keep)
+        while start > 0 and size + len(keep[start - 1].encode("utf-8")) + 1 <= LOG_MAX_BYTES:
+            start -= 1
+            size += len(keep[start].encode("utf-8")) + 1
+        keep = keep[start:]
+        if len(keep) == len(lines):
+            return
+        tmp = LOG_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write("\n".join(keep) + ("\n" if keep else ""))
+        os.replace(tmp, LOG_FILE)
+    except Exception:
         pass
 
 
@@ -224,6 +259,7 @@ def main():
         sys.exit(f"Port {PORT} is busy. Close the other launcher window first.")
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
+    trim_log()
     chrome = find_chrome()
     remaining = find_profiles()
     log("", f"===== START: {len(remaining)} profiles, batch size {BATCH_SIZE} =====")

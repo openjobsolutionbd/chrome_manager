@@ -1,4 +1,4 @@
-# ১. Script + Browser Extension — Claude Limit Closer (Extension v2.7, launcher.py v2.7)
+# ১. Script + Browser Extension — Claude Limit Closer (Extension v2.8, launcher.py v2.8)
 
 > এই ফাইলটি প্রতিটি পরিবর্তনের সাথে সাথে আপডেট করতে হয় (নিয়ম: `../NOTES.md`-এর একদম উপরে)।
 
