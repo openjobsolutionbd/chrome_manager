@@ -1,4 +1,4 @@
-# Section 1: Claude Limit Closer - notes (extension v2.4, launcher.py v2.4)
+# Section 1: Claude Limit Closer - notes (extension v2.5, launcher.py v2.5)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
