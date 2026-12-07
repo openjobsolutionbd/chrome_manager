@@ -1,4 +1,4 @@
-# Section 1: Claude Limit Closer - notes (extension v2.3, launcher.py v2.3)
+# Section 1: Claude Limit Closer - notes (extension v2.4, launcher.py v2.4)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
@@ -15,8 +15,8 @@ continues paused chats, and closes each profile when the free limit is hit.
 ## Extension flow (1.8)
 1. First tab: page fully loaded -> wait 2.7 s -> click "View all" -> chat list: wait 3.25 s and until the list is stable.
 2. Listed chats (max 20) are opened in groups of `T.tabsAtOnce` (content.js, now 1 = one after another), each in its own tab; the first tab of a group comes to the FRONT (`openTabs` + `activeFirst` in background.js). The next group starts when the group before it has reported. The address carries `#cm=<profile>&job=<run>.<n>.<total>`.
-3. Each chat tab: wait until loaded (up to 90 s) -> 1 s -> "Continue" (up to 12 s search) -> after the click 6.75 s, click again if still there -> report `jobDone`. Chat tabs do not ping the launcher; they stay open.
-4. First tab waits until the tabs of the group reported (max 180 s per group, else `PROBLEM:`) -> launcher waits 3 s (`WAIT_AFTER_CLICKS`) -> extension closes all windows of the profile.
+3. Each chat tab: wait until loaded (up to 300 s since 2.4) -> 1 s -> "Continue" (up to 12 s search) -> after the click 6.75 s, click again if still there -> report `jobDone`. Chat tabs do not ping the launcher; they stay open.
+4. First tab waits until the tabs of the group reported (max 480 s per group since 2.4, else `PROBLEM:`) -> launcher waits 3 s (`WAIT_AFTER_CLICKS`) -> extension closes all windows of the profile.
 Limit message seen at any time -> close the profile's windows immediately (only in a tab opened by launcher.py, i.e. one that has a profile name). Since 2.1 the extension closes by itself: it tells launcher.py (/limit), waits at most 1.5 s for the answer, then closes even if launcher.py did not answer (owner's decision 2026-12-06). Risk: a tab restored by Chrome with an old `#cm=` address would also close Chrome when the limit text shows.
 The walk ends with a status (`ok` / `limit` / reason it stopped / `not-started: ...`) that is sent with every ping; launcher.py logs `PROBLEM:` for anything but ok/limit.
 Waiting is done by background.js (covered windows slow down page timers).
@@ -35,7 +35,7 @@ Remove the old claude_background_continue extension (double clicks). Close Chrom
 - v1.6/1.3.0 fixed the five big bugs of the 2026-12-04 review (tested with a simulated launcher client and jsdom pages, NOT real Chrome/Windows):
   1. Limit text inside chat text no longer closes Chrome (banner must be a short block starting with "You are out of ..."; chat reply / user message / code / typing box excluded). If the real banner does not start that way, the log line `limit-like text seen but it is not a banner` shows it: READ IT FIRST.
   2. Hand-opened claude.ai pages (no profile name) never close Chrome.
-  3. Ping starts at once (no waiting for page load); late profiles are revived / closed (see above); `NO_EXTENSION_SECONDS` = 180.
+  3. Ping starts at once (no waiting for page load); late profiles are revived / closed (see above); `NO_EXTENSION_SECONDS` = 600 since 2.4 (180 s only for profiles the start-up check already found without the extension).
   4. Batch end with a "timeout"/"no extension" profile -> launcher runs `taskkill /IM chrome.exe` (normal close, not forced). Chrome has ONE process for all profiles, so this closes every Chrome window; it runs only in that bad case. Not run on Windows yet.
   5. Failed walks are logged as `PROBLEM:` and counted as `problem` (not `closed`).
 - v1.7/1.3.1 fixed more from the same review (tested: launcher requests with a real local server, extension with jsdom pages; NOT real Chrome/Windows):
@@ -51,7 +51,7 @@ Remove the old claude_background_continue extension (double clicks). Close Chrom
 - The limit banner WAS detected in real Chrome (2 of 10 profiles, closed itself within ~1 s): real text is "You are out of free messages(opens in new tab) until 2..." (the log keeps only up to the first digit after "until").
 - The 3 s wait after the last click (launcher.py 1.3.2) is the owner's choice: chats are closed 3-6 s after Continue, so only profiles already at/near the limit show a LIMIT line.
 - Before launcher 1.3.4 the start-up check wrongly said "NOT installed" for every profile (unpacked extensions have no stored manifest in Preferences); fixed in 1.3.4.
-- Extension must be installed by hand in each profile (Load unpacked, same folder). Profiles without it wait 180 s and show "no answer from the extension". Use `PROFILES` in launcher.py to run only the profiles that have it.
+- Extension must be installed by hand in each profile (Load unpacked, same folder). Profiles without it wait up to 600 s (180 s if the start-up check already reported them) and show "no answer from the extension". Use `PROFILES` in launcher.py to run only the profiles that have it.
 
 ## Owner's rules for this section (said in chat)
 - (2026-12-04) Open every chat in a new tab, all at once. After a chat is checked its tab stays open. Gap between opening profiles: 2 s.
@@ -73,8 +73,8 @@ Remove the old claude_background_continue extension (double clicks). Close Chrom
 - Owner's sample video (claude_chat_continue_click_1.mp4) shows the wanted flow: /new -> "View all" -> open a chat -> "Continue" in the "Paused when your free usage ran out" bar -> chat runs -> "View all" -> next chat. It matches the walk above ("Extension flow").
 - v1.4 also writes `DIAG:` lines to `launcher.log` when the limit text is on the page but no Continue button is found (lists the real buttons it sees). If the click still fails, READ THESE LINES FIRST: they show what the real page contains.
 - Logs only reach `launcher.log` while `launcher.py` is running.
-- Slow internet (v1.3): the walk waits for every chat and the chat list to load (up to 90 s); load times are logged ("loaded after N s").
-- Open: a profile has a 15-minute cap in launcher.py (`PROFILE_MAX_SECONDS`); with very slow internet a profile may be closed before all chats are done. Owner has not asked to change it.
+- Slow internet (v1.3): the walk waits for every chat and the chat list to load (up to 300 s since 2.4; first page, "View all" and the list up to 600 s); load times are logged ("loaded after N s").
+- Slow internet (owner, 2026-12-07): wait until the window has really loaded. 2.4 raised: first page and list 60-90 -> 600 s, chat page 90 -> 300 s, group 180 -> 480 s, `NO_EXTENSION_SECONDS` 180 -> 600, `PROFILE_MAX_SECONDS` 15 -> 45 min, `BATCH_MAX_SECONDS` 25 -> 60 min. NOT tested on real slow internet.
 - Next check: owner runs `launcher.bat` with `BATCH_SIZE = 2` and sends `launcher.log`.
 
 ## 1.8 test status

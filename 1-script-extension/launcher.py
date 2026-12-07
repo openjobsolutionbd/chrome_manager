@@ -1,4 +1,4 @@
-# launcher.py (v2.3)  -  opens Chrome profiles in batches of 3.
+# launcher.py (v2.4)  -  opens Chrome profiles in batches of 3.
 # The extension (claude_limit_closer) does the clicking and closes Chrome when
 # the limit message shows. This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -10,9 +10,10 @@ from urllib.parse import urlparse, parse_qs, quote
 BATCH_SIZE = 3             # profiles opened together
 WAIT_AFTER_CLICKS = 3      # all chats / Continue clicks finished -> wait 3 seconds -> close
 LAUNCH_GAP = 2             # seconds between opening two profiles
-NO_EXTENSION_SECONDS = 180 # profile never answered = extension missing (or a very slow page)
-PROFILE_MAX_SECONDS = 15 * 60
-BATCH_MAX_SECONDS = 25 * 60
+NO_EXTENSION_SECONDS = 600 # slow internet: wait this long for the page to start before calling the extension missing
+NO_EXTENSION_KNOWN_SECONDS = 180  # profiles the start-up check already found WITHOUT the extension: do not hold the batch
+PROFILE_MAX_SECONDS = 45 * 60
+BATCH_MAX_SECONDS = 60 * 60
 PORT = 8765
 URL = "https://claude.ai/new"
 PROFILES = []              # empty = all profiles found in Chrome; or e.g. ["Default", "Profile 1"]
@@ -20,6 +21,7 @@ LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "launcher.lo
 # ------------------------------------------
 
 state = {}
+known_missing = set()   # profiles the start-up check found without the extension
 last_refused = 0        # time of the last "refused request" log line
 current_batch = set()   # profiles of the batch that is running now
 lock = threading.Lock()
@@ -181,6 +183,7 @@ def check_extensions(profiles):
             old.append(label)
         if NEW_EXT not in names:
             missing.append(label)
+            known_missing.add(p)
     if old:
         log("", f"PROBLEM: old extension '{OLD_EXT}' is still ON in: {', '.join(old)}  -> remove it (it opens extra tabs)")
     if missing:
@@ -248,10 +251,11 @@ def main():
             with lock:
                 for p in batch:
                     s = state[p]
-                    if not s["finished"] and s["hello"] is None and now - s["launched"] > NO_EXTENSION_SECONDS:
+                    wait_limit = NO_EXTENSION_KNOWN_SECONDS if p in known_missing else NO_EXTENSION_SECONDS
+                    if not s["finished"] and s["hello"] is None and now - s["launched"] > wait_limit:
                         s["finished"] = True
                         s["result"] = "no extension"
-                        log(p, f"no answer from the extension after {NO_EXTENSION_SECONDS} s - not installed in this profile, or the page is very slow")
+                        log(p, f"no answer from the extension after {wait_limit} s - not installed in this profile, or the page is very slow")
                 all_done = all(state[p]["finished"] for p in batch)
             if all_done or now - t0 > BATCH_MAX_SECONDS:
                 break
