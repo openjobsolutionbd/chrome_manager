@@ -35,11 +35,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg.type === "limit") {
     // the extension closes the profile itself (v2.1). It still tells launcher.py (for the log and the
-    // batch), waits at most 1.5 s for the answer, then closes whether or not launcher.py answered.
+    // batch), waits at most 0.6 s for the answer (2.6; was 1.5 s), then closes whether or not launcher.py answered.
     // Only a tab that carries a profile name (opened by launcher.py) may close Chrome.
     if (msg.profile) {
       const told = call(`/limit?profile=${q(msg.profile)}&line=${q(msg.line)}`);
-      Promise.race([told, new Promise((r) => setTimeout(r, 1500))]).then(() => closeAll());
+      Promise.race([told, new Promise((r) => setTimeout(r, 600))]).then(() => closeAll());
     }
     return;
   }

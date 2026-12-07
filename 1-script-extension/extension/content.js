@@ -78,7 +78,7 @@
     return null;
   }
   // The whole-page text is read only when the page changed since the last read (an idle page costs
-  // nothing), and at most once per second; an unchanged page is re-read after 5 s at the latest.
+  // nothing), and at most twice per second (2.6); an unchanged page is re-read after 5 s at the latest.
   let pageDirty = true, lastLimitRead = 0, lastLimitLine = null;
   try {
     new MutationObserver(() => { pageDirty = true; }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
@@ -86,7 +86,7 @@
   function limitLine() {
     if (!document.body) return null;
     const now = Date.now();
-    if (now - lastLimitRead < 1000 || (!pageDirty && now - lastLimitRead < 5000)) return lastLimitLine;
+    if (now - lastLimitRead < 500 || (!pageDirty && now - lastLimitRead < 5000)) return lastLimitLine;
     lastLimitRead = now;
     pageDirty = false;
     lastLimitLine = readLimitLine();
@@ -179,9 +179,10 @@
   }
 
   // ---------- always-on watcher (limit -> close; hand-opened chats -> Continue) ----------
+  const POLL = 500; // 2.6: how often the page is checked for the limit text / Continue (was 1000). Declared here, NOT inside T (T is defined further down)
   (async () => {
     for (;;) {
-      await sleep(1000);
+      await sleep(POLL);
       try {
         const line = limitLine();
         if (line) {
@@ -210,7 +211,7 @@
     while (Date.now() < end) {
       const v = fn();
       if (v) return v;
-      await sleep(400);
+      await sleep(300);
     }
     return null;
   }
@@ -221,7 +222,7 @@
       // no waiting for the page to load: a slow page must not look like a missing extension
       for (;;) {
         send({ type: "ping", profile: PROFILE, done: walkDone, status: walkStatus });
-        await sleep(2000);
+        await sleep(1000); // 2.6: 2 s -> 1 s, so "close" reaches the window sooner
       }
     })();
   }
@@ -273,16 +274,18 @@
 
   // timings copied from the user's video (milliseconds)
   const T = {
-    beforeViewAll: 2700,  // /new page -> click "View all"
-    firstList: 3250,      // list page -> open the chats
-    findContinue: 12000,  // slow internet: keep looking this long for the button
+    fastPoll: 300,        // 2.6: chat tab: check for limit text / Continue this often while the page loads
+    beforeViewAll: 1500,  // /new page -> click "View all" (2.6: 2700 -> 1500)
+    firstList: 1000,      // list page -> open the chats (2.6: 3250 -> 1000; waitListLoaded checks the list really loaded)
+    findContinue: 12000,  // loaded chat WITH paused/limit text but no button yet: keep looking this long (in the 1.7 log a button appeared late)
+    findQuick: 6000,      // 2.6: loaded chat with NO paused/limit text at all: give up after this long (real log 2026-12-07: 54 of 56 chats had no button and each waited 13 s)
     afterContinue: 6750,  // Continue clicked -> check the button again
     maxTabs: 480000,      // longest wait for one group of chat tabs to finish (2.4: 180 -> 480 s; must be longer than maxLoad + the Continue search)
     tabsAtOnce: 1,        // chats opened together. 1 = one after another, each in front (loads fast). Higher = more at once, in the background (slow)
     maxLoad: 300000,      // slow internet: wait up to this long for a page to load (2.4: 90 -> 300 s)
     maxPage: 600000,      // slow internet: first page / "View all" / chat list may take this long (2.4: 60-90 -> 600 s)
     loadNoTitle: 20000,   // chat title never changed: accept the page as loaded after this long
-    afterLoaded: 1000,    // page loaded -> look for Continue
+    stableMs: 1500,       // page text unchanged for this long (and readyState complete) = chat loaded
   };
 
   // the walk could not go on: write it to the log and give launcher.py the reason
@@ -321,7 +324,7 @@
       const end = Date.now() + T.maxTabs;
       let done = 0;
       while (Date.now() < end) {
-        await sleep(1000);
+        await sleep(500);
         if (limitShown()) return "limit";
         done = (await ask({ type: "jobCount", run, total: upTo })) || 0;
         if (done >= upTo) break;
@@ -335,22 +338,56 @@
   // ---------- one chat in its own tab ----------
   async function chatJob() {
     const tag = `chat ${JOB.n}/${JOB.total}`;
-    const tLoad = Date.now();
-    const loaded = await waitChatLoaded("Claude");
-    log(`${tag}: ${loaded ? "loaded" : "NOT loaded"} after ${Math.round((Date.now() - tLoad) / 1000)} s`);
-    if (limitShown()) return;
-    await sleep(T.afterLoaded);
-    const b = await waitFor(findContinue, T.findContinue);
+    const t0 = Date.now();
+    let b = null, loadedAt = 0, last = -1, changedAt = Date.now(), titleOk = false, markerSeen = false, lastMarkerCheck = 0;
+    // 2.6: one fast loop. The limit text or the Continue button is acted on THE MOMENT it shows up, even
+    // while the page is still loading. "Loaded" only decides when to give up: a slow connection is
+    // waited for (up to T.maxLoad), a loaded chat without a button is left after T.findContinue.
+    while (Date.now() - t0 < T.maxLoad + T.findContinue) {
+      await sleep(T.fastPoll);
+      if (limitShown()) {
+        log(`${tag}: limit text seen after ${Math.round((Date.now() - t0) / 1000)} s`);
+        return;
+      }
+      b = findContinue();
+      if (b) break;
+      if (!location.pathname.startsWith("/chat/")) continue;
+      if (document.title !== "Claude") titleOk = true;
+      const len = document.body ? document.body.innerText.length : 0;
+      if (len !== last) { last = len; changedAt = Date.now(); }
+      const loaded = document.readyState === "complete" && Date.now() - changedAt >= T.stableMs && (titleOk || Date.now() - t0 > T.loadNoTitle);
+      if (loaded && !loadedAt) {
+        loadedAt = Date.now();
+        log(`${tag}: loaded after ${Math.round((loadedAt - t0) / 1000)} s`);
+      }
+      if (loadedAt) {
+        // 2.6: a Continue button only counts inside the paused / limit bar. If the loaded chat shows no such
+        // text at all, give up early (T.findQuick); if the text is there but the button is not, keep looking
+        if (!markerSeen && Date.now() - lastMarkerCheck > 1000) {
+          lastMarkerCheck = Date.now();
+          const txt = norm(document.body ? document.body.innerText : "");
+          markerSeen = MARKERS.some((m) => txt.includes(m));
+        }
+        if (Date.now() - loadedAt > (markerSeen ? T.findContinue : T.findQuick)) break;
+      }
+    }
+    if (!loadedAt && !b) log(`${tag}: NOT loaded after ${Math.round((Date.now() - t0) / 1000)} s`);
     if (!b) return log(`${tag}: no Continue button`);
     press(b);
     lastContinueClick = Date.now();
-    await sleep(T.afterContinue);
+    // 2.6: leave as soon as the button is gone (fast connection); only if it is still there after
+    // T.afterContinue (slow connection) is it clicked once more
+    if (await waitFor(() => !findContinue(), T.afterContinue)) {
+      log(`${tag}: Continue clicked (button gone after ${Math.round((Date.now() - lastContinueClick) / 100) / 10} s)`);
+      await sleep(500);
+      return;
+    }
     const again = findContinue();
     if (again) {
       press(again);
       lastContinueClick = Date.now();
       log(`${tag}: Continue clicked, was still there, clicked again`);
-      await sleep(3000);
+      await waitFor(() => !findContinue(), 3000);
     } else {
       log(`${tag}: Continue clicked`);
     }
