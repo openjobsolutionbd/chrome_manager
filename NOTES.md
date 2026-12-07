@@ -35,6 +35,9 @@ Read the relevant section NOTES.md before changing that version.
 6. Push only completed changes. Do not rewrite history or force-push.
 7. Record active work here and remove the entry when finished.
 
+## Branch rule
+- (owner, 2026-12-07) A branch whose work is finished is deleted automatically: `.github/workflows/auto-delete-merged-branch.yml` deletes the branch when its pull request is merged. Do not keep old branches.
+
 ## Active work
 - None. The four-version adversarial audit and CI validation are complete. Real Windows/Chrome multi-display validation remains a documented follow-up.
 
