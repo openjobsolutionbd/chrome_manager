@@ -1,4 +1,4 @@
-# ১. Script + Browser Extension — Claude Limit Closer (Extension v2.3, launcher.py v2.3)
+# ১. Script + Browser Extension — Claude Limit Closer (Extension v2.4, launcher.py v2.4)
 
 > এই ফাইলটি প্রতিটি পরিবর্তনের সাথে সাথে আপডেট করতে হয় (নিয়ম: `../NOTES.md`-এর একদম উপরে)।
 
@@ -28,6 +28,7 @@ Chrome-এর অনেকগুলো প্রোফাইলে claude.ai ল
 
 ## সেটিং (`launcher.py`-এর উপরে)
 - `BATCH_SIZE` — একসাথে কতগুলো প্রোফাইল (এখন ৩)
+- `NO_EXTENSION_SECONDS` — নেট স্লো হলে পেজ শুরু হওয়ার জন্য কত সেকেন্ড অপেক্ষা (এখন ৬০০)। `PROFILE_MAX_SECONDS` — এক প্রোফাইলের সর্বোচ্চ সময় (এখন ৪৫ মিনিট)।
 - `LAUNCH_GAP` — দুইটি প্রোফাইল খোলার মাঝের বিরতি (এখন ২ সেকেন্ড)
 - `WAIT_AFTER_CLICKS` — সব ক্লিক শেষ হলে কত সেকেন্ড পর Chrome বন্ধ (এখন ৩)
 - `PROFILES` — ফাঁকা থাকলে সব প্রোফাইল; নির্দিষ্ট করতে যেমন `["Default", "Profile 1"]`

@@ -234,12 +234,12 @@
   const chatLinks = () => [...document.querySelectorAll("a[href^='/chat/']")].filter(visible);
 
   async function openList() {
-    const v = await waitFor(viewAll, 60000);
+    const v = await waitFor(viewAll, T.maxPage);
     if (!v) return false;
     v.click();
     return !!(await waitFor(
       () => location.pathname.startsWith("/recents") || location.pathname.startsWith("/chats"),
-      60000
+      T.maxPage
     ));
   }
 
@@ -277,9 +277,10 @@
     firstList: 3250,      // list page -> open the chats
     findContinue: 12000,  // slow internet: keep looking this long for the button
     afterContinue: 6750,  // Continue clicked -> check the button again
-    maxTabs: 180000,      // longest wait for one group of chat tabs to finish
+    maxTabs: 480000,      // longest wait for one group of chat tabs to finish (2.4: 180 -> 480 s; must be longer than maxLoad + the Continue search)
     tabsAtOnce: 1,        // chats opened together. 1 = one after another, each in front (loads fast). Higher = more at once, in the background (slow)
-    maxLoad: 90000,       // slow internet: wait up to this long for a page to load
+    maxLoad: 300000,      // slow internet: wait up to this long for a page to load (2.4: 90 -> 300 s)
+    maxPage: 600000,      // slow internet: first page / "View all" / chat list may take this long (2.4: 60-90 -> 600 s)
     loadNoTitle: 20000,   // chat title never changed: accept the page as loaded after this long
     afterLoaded: 1000,    // page loaded -> look for Continue
   };
@@ -294,7 +295,7 @@
     walking = true;
     send({ type: "maximize" });
     log(`walk started (extension v${chrome.runtime.getManifest().version})`);
-    await waitFor(() => document.readyState === "complete" && viewAll(), 90000);
+    await waitFor(() => document.readyState === "complete" && viewAll(), T.maxPage);
     if (!viewAll()) return stop("'View all' not found (not loaded, or not logged in)");
     await sleep(T.beforeViewAll);
     if (limitShown()) return "limit";
