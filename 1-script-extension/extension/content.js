@@ -4,9 +4,11 @@
 
   // profile name given by launcher.py in the address (#cm=Profile%201)
   let PROFILE = "";
+  let FROM_LAUNCHER = false; // 3.1: this page was opened by launcher.py right now (the address itself carries #cm=)
   try {
     const m = location.hash.match(/cm=([^&]+)/);
     if (m) {
+      FROM_LAUNCHER = true;
       PROFILE = decodeURIComponent(m[1]);
       sessionStorage.setItem("clc_profile", PROFILE);
     } else {
@@ -50,6 +52,7 @@
   let walkDone = false;
   let limitSent = false;
   let walking = false;
+  let openedChats = 0; // 3.1: how many chat tabs the walk opened (the first tab closes itself only if there is at least one)
   let walkStatus = ""; // "ok" / "limit" / the reason the walk did not finish; sent to launcher.py
 
   // ---------- limit message (reset time) ----------
@@ -221,7 +224,9 @@
     (async () => {
       // no waiting for the page to load: a slow page must not look like a missing extension
       for (;;) {
-        send({ type: "ping", profile: PROFILE, done: walkDone, status: walkStatus });
+        // 3.1: closeMe = the walk finished fine and opened chat tabs: when launcher.py has counted this profile as finished,
+        // background.js closes THIS first tab only (the chat tabs stay). Never when something went wrong, never the last tab.
+        send({ type: "ping", profile: PROFILE, done: walkDone, status: walkStatus, closeMe: walkDone && walkStatus === "ok" && openedChats > 0 });
         await sleep(1000); // 2.6: 2 s -> 1 s, so "close" reaches the window sooner
       }
     })();
@@ -232,6 +237,8 @@
     [...document.querySelectorAll("a,button")].find(
       (e) => /^view all$/i.test(e.textContent.trim()) && visible(e)
     );
+  // 3.1: the chat list page itself (launcher.py now opens claude.ai/chats directly; claude.ai may also name it /recents)
+  const onListPage = () => /^\/(chats|recents)\/?$/.test(location.pathname);
   const chatLinks = () => [...document.querySelectorAll("a[href^='/chat/']")].filter(visible);
 
   async function openList() {
@@ -283,11 +290,17 @@
     walking = true;
     send({ type: "maximize" });
     log(`walk started (extension v${chrome.runtime.getManifest().version})`);
-    await waitFor(() => document.readyState === "complete" && viewAll(), T.maxPage);
-    if (!viewAll()) return stop("'View all' not found (not loaded, or not logged in)");
-    await sleep(T.beforeViewAll);
-    if (limitShown()) return "limit";
-    if (!(await openList())) return stop("could not open the chat list");
+    if (onListPage()) {
+      // 3.1: already on the chat list: no "View all" click needed
+      await waitFor(() => document.readyState === "complete", T.maxPage);
+      if (limitShown()) return "limit";
+    } else {
+      await waitFor(() => document.readyState === "complete" && viewAll(), T.maxPage);
+      if (!viewAll()) return stop("'View all' not found (not loaded, or not logged in)");
+      await sleep(T.beforeViewAll);
+      if (limitShown()) return "limit";
+      if (!(await openList())) return stop("could not open the chat list");
+    }
     await sleep(T.firstList);
     await waitListLoaded();
     const hrefs = [...new Set(chatLinks().map((a) => a.getAttribute("href")))].slice(0, 20);
@@ -305,6 +318,7 @@
       const upTo = from + group.length; // chats 1..upTo must be finished before the next group
       const opened = await ask({ type: "openTabs", urls: group, activeFirst: true, profile: PROFILE || "manual" });
       if (opened !== group.length) return stop(`only ${opened || 0} of ${group.length} chat tabs could be opened (chats ${from + 1}-${upTo} of ${urls.length})`);
+      openedChats = upTo;
       log(`opened chat tabs ${from + 1}-${upTo} of ${urls.length}`);
       const end = Date.now() + T.maxTabs;
       let done = 0;
@@ -386,7 +400,9 @@
         walking = false;
         send({ type: "jobDone", run: JOB.run, n: JOB.n });
       });
-  } else if (location.pathname === "/new" || location.pathname === "/") {
+  } else if (location.pathname === "/new" || location.pathname === "/" || (onListPage() && FROM_LAUNCHER)) {
+    // 3.1: the list page starts a walk only when launcher.py opened it (address carries #cm=); a chat list the owner
+    // opens by hand never starts a walk
     chrome.runtime.sendMessage({ type: "shouldScan" }, (yes) => {
       if (yes)
         walk()

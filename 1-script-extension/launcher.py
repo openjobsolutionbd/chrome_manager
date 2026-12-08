@@ -1,4 +1,4 @@
-# launcher.py (v3.0)  -  opens Chrome profiles in batches of 3.
+# launcher.py (v3.1)  -  opens Chrome profiles in batches of 3.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -15,7 +15,7 @@ NO_EXTENSION_KNOWN_SECONDS = 180  # profiles the start-up check already found WI
 PROFILE_MAX_SECONDS = 45 * 60
 BATCH_MAX_SECONDS = 60 * 60
 PORT = 8765
-URL = "https://claude.ai/new"
+URL = "https://claude.ai/chats"  # 3.1: the first tab opens the chat list directly (before: /new + "View all")
 PROFILES = []              # empty = all profiles found in Chrome; or e.g. ["Default", "Profile 1"]
 LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "launcher.log")
 LOG_KEEP_DAYS = 3          # 2.8: at every start, log lines older than this many days are deleted
@@ -23,6 +23,8 @@ LOG_MAX_BYTES = 1_000_000  # 2.8: and the log is cut to its newest ~1 MB if it i
 RAM_LIMIT_PERCENT = 80     # 3.0: PC memory (RAM) used at or above this -> do NOT open the next batch, wait until it is below
 RAM_CHECK_SECONDS = 5      # 3.0: how often to look at the RAM while waiting
 RAM_LOG_SECONDS = 60       # 3.0: how often the waiting is written to the log
+CLOSE_OLD_CHROME = True    # 3.1: at start, close every Chrome that is already open (all profiles), then open the profiles fresh
+CLOSE_WAIT_SECONDS = 20    # 3.1: how long to wait for Chrome to close by itself before it is closed by force
 # ------------------------------------------
 
 state = {}
@@ -125,7 +127,9 @@ class Handler(BaseHTTPRequestHandler):
                     s["result"] = None
                     log(p, "extension answered late - continuing")
                 if s["finished"]:
-                    reply = "wait"  # 2.9: launcher is finished with this profile; its window stays open (only the limit closes it)
+                    # 2.9: launcher is finished with this profile; its window stays open (only the limit closes it).
+                    # 3.1: after a normal finish the extension may close its own first tab ("finished"); it never closes a profile.
+                    reply = "finished" if s["result"] == "open" else "wait"
                 else:
                     if s["hello"] is None:
                         s["hello"] = now
@@ -285,6 +289,49 @@ def wait_for_ram():
         time.sleep(RAM_CHECK_SECONDS)
 
 
+def chrome_running():
+    """3.1: True if any chrome.exe is running (Windows only)."""
+    try:
+        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq chrome.exe", "/NH"], capture_output=True, text=True, timeout=30).stdout
+        return "chrome.exe" in out.lower()
+    except Exception:
+        return False
+
+
+def close_old_chrome():
+    """3.1 (owner, 2026-12-09): when the launcher is started, every Chrome that is already open is closed first
+    (it does not matter how many were open), then the profiles are opened from the beginning. First a normal close
+    (Chrome saves its things), and only if Chrome is still running after CLOSE_WAIT_SECONDS it is closed by force.
+    A failure here never stops the launcher."""
+    if not CLOSE_OLD_CHROME:
+        return
+    if os.name != "nt":
+        log("", "old Chrome is not closed (this is not Windows)")
+        return
+    try:
+        if not chrome_running():
+            log("", "no Chrome was open at the start")
+            return
+        log("", "Chrome is already open -> closing it first")
+        subprocess.run(["taskkill", "/IM", "chrome.exe"], capture_output=True, timeout=60)
+        end = time.time() + CLOSE_WAIT_SECONDS
+        while time.time() < end and chrome_running():
+            time.sleep(1)
+        if chrome_running():
+            log("", f"Chrome did not close by itself in {CLOSE_WAIT_SECONDS} s -> closing it by force")
+            subprocess.run(["taskkill", "/F", "/T", "/IM", "chrome.exe"], capture_output=True, timeout=60)
+            end = time.time() + 10
+            while time.time() < end and chrome_running():
+                time.sleep(1)
+        if chrome_running():
+            log("", "PROBLEM: Chrome is still open after closing it. Close it by hand; the profiles will still be opened now.")
+        else:
+            log("", "old Chrome closed")
+            time.sleep(2)  # let Chrome finish writing its files before they are read
+    except Exception as e:
+        log("", f"PROBLEM: could not close the old Chrome: {e}")
+
+
 def launch(chrome, p):
     subprocess.Popen([
         chrome,
@@ -303,6 +350,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     trim_log()
+    close_old_chrome()
     chrome = find_chrome()
     remaining = find_profiles()
     log("", f"===== START: {len(remaining)} profiles, batch size {BATCH_SIZE} =====")
