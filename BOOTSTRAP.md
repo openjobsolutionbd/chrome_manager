@@ -24,7 +24,7 @@ Written 2026-12-07 at the owner's request. Short entry point only: **NOTES.md is
 1. `launcher.py` opens Chrome profiles in batches (BATCH_SIZE), local server on 127.0.0.1:8765, writes `launcher.log`.
 2. First tab of each profile: opens claude.ai/new, "View all", lists chats, opens them one by one in front; each chat tab is its own job.
 3. Chat tab: acts on the limit text / "Continue" the moment it shows, waits for slow pages (condition-based), leaves when the button is gone.
-4. Limit text seen -> extension closes the profile's windows itself. Walk done -> launcher says "close" after a short wait.
+4. Limit text seen -> extension closes the profile's windows itself. Walk done -> the next batch starts; since 2.9 the profile stays OPEN (only the limit closes a profile).
 5. Read a log with: `grep -c 'no Continue button'`, `'LIMIT reached'`, `'no answer from the extension'`, `'DIAG'`, `'STOP'`, `'TIMEOUT'`, `'NOT loaded'`; measure per-batch time from the `--- batch` lines.
 6. All timing knobs and the reasons for their values are in `1-script-extension/NOTES.md` (`T = {...}` in content.js, constants at the top of launcher.py).
 

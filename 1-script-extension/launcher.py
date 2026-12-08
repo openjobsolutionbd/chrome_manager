@@ -1,6 +1,6 @@
-# launcher.py (v2.8)  -  opens Chrome profiles in batches of 3.
-# The extension (claude_limit_closer) does the clicking and closes Chrome when
-# the limit message shows. This script opens profiles, keeps time, writes ONE
+# launcher.py (v2.9)  -  opens Chrome profiles in batches of 3.
+# The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
+# the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
 import os, sys, json, time, subprocess, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -8,7 +8,7 @@ from urllib.parse import urlparse, parse_qs, quote
 
 # ---------------- settings ----------------
 BATCH_SIZE = 3             # profiles opened together
-WAIT_AFTER_CLICKS = 2      # all chats / Continue clicks finished -> wait 2 seconds -> close (2.6: was 3)
+WAIT_AFTER_CLICKS = 2      # all chats / Continue clicks finished -> wait 2 seconds -> profile counts as done and the next batch may start (2.9: the profile is NOT closed)
 LAUNCH_GAP = 2             # seconds between opening two profiles
 NO_EXTENSION_SECONDS = 600 # slow internet: wait this long for the page to start before calling the extension missing
 NO_EXTENSION_KNOWN_SECONDS = 180  # profiles the start-up check already found WITHOUT the extension: do not hold the batch
@@ -26,6 +26,7 @@ state = {}
 known_missing = set()   # profiles the start-up check found without the extension
 last_refused = 0        # time of the last "refused request" log line
 current_batch = set()   # profiles of the batch that is running now
+late_limits = []        # profiles that were left open and hit the limit later (they closed themselves)
 lock = threading.Lock()
 
 
@@ -107,6 +108,11 @@ class Handler(BaseHTTPRequestHandler):
                     s["finished"] = True
                     s["result"] = "limit"
                     log(p, "LIMIT reached, Chrome closed itself. Text seen: " + (q.get("line") or [""])[0])
+                elif s["result"] != "limit":
+                    # 2.9: the profile was left open after its batch and has hit the limit since (a resumed chat)
+                    s["result"] = "limit"
+                    late_limits.append(p)
+                    log(p, "LIMIT reached later (profile was left open), Chrome closed itself. Text seen: " + (q.get("line") or [""])[0])
                 reply = "ok"
             elif s and u.path == "/ping":
                 now = time.time()
@@ -116,7 +122,7 @@ class Handler(BaseHTTPRequestHandler):
                     s["result"] = None
                     log(p, "extension answered late - continuing")
                 if s["finished"]:
-                    reply = "close"  # launcher is finished with this profile: its window must go
+                    reply = "wait"  # 2.9: launcher is finished with this profile; its window stays open (only the limit closes it)
                 else:
                     if s["hello"] is None:
                         s["hello"] = now
@@ -129,12 +135,11 @@ class Handler(BaseHTTPRequestHandler):
                         s["finished"] = True
                         status = s.get("status") or ""
                         if status in ("", "ok", "limit"):
-                            s["result"] = "closed"
-                            log(p, "no limit -> closing")
+                            s["result"] = "open"
+                            log(p, "no limit -> profile stays OPEN, next batch may start")
                         else:
                             s["result"] = "problem"
-                            log(p, f"PROBLEM: {status} -> closing anyway")
-                        reply = "close"
+                            log(p, f"PROBLEM: {status} -> profile stays open")
         self.send_response(200)
         self.send_header("Content-Type", "text/plain")
         self.end_headers()
@@ -230,18 +235,6 @@ def check_extensions(profiles):
     return bool(old or missing)
 
 
-def close_leftover_chrome():
-    """A profile that never answered, or ran out of time, still has its window open, and only
-    Chrome itself can close it. Every profile of this batch is finished by now, so ask Chrome to
-    close its windows (a normal close, nothing is killed by force)."""
-    log("", "closing leftover Chrome windows of this batch (normal close, not forced)")
-    try:
-        subprocess.run(["taskkill", "/IM", "chrome.exe"], capture_output=True, timeout=30)
-    except Exception as e:
-        log("", f"could not close the leftover Chrome windows: {e}")
-    time.sleep(10)
-
-
 def launch(chrome, p):
     subprocess.Popen([
         chrome,
@@ -305,13 +298,15 @@ def main():
             current_batch.clear()
         for p in batch:
             results[p] = state[p]["result"]
-        if any(results[p] in ("timeout", "no extension") for p in batch):
-            close_leftover_chrome()
+        left = [p for p in batch if results[p] in ("timeout", "no extension", "problem")]
+        if left:
+            # 2.9: nothing is closed by force any more (it would also close the profiles left open on purpose)
+            log("", f"left open without a proper finish: {', '.join(left)}")
         time.sleep(2)  # 2.6: was 5
     summary = {}
     for r in results.values():
         summary[r] = summary.get(r, 0) + 1
-    log("", f"===== FINISHED: {summary} =====")
+    log("", f"===== FINISHED: {summary} (open = left open on purpose; closed itself later at the limit: {len(late_limits)}) =====")
     bad = [p for p, r in results.items() if r in ("problem", "no extension", "timeout")]
     if bad:
         log("", f"CHECK these profiles (see the lines above): {', '.join(bad)}")
