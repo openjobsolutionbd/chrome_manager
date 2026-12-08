@@ -45,7 +45,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg.type === "ping") {
     // 2.9: launcher.py never says "close" any more. A profile is closed only by the limit message (above).
-    call(`/ping?profile=${q(msg.profile)}&done=${msg.done ? 1 : 0}&status=${q(msg.status)}`);
+    const tabId = sender.tab && sender.tab.id, tabWin = sender.tab && sender.tab.windowId;
+    call(`/ping?profile=${q(msg.profile)}&done=${msg.done ? 1 : 0}&status=${q(msg.status)}`).then(async (reply) => {
+      // 3.1: launcher.py says "finished" after a normal finish: the first (list) tab is no longer needed, so only the chat tabs stay.
+      // Only when the walk opened chat tabs and there is another tab in the window (closing the last tab would close the window).
+      if (reply !== "finished" || !msg.closeMe || tabId == null) return;
+      try {
+        const tabs = await chrome.tabs.query({ windowId: tabWin });
+        if (tabs.length > 1) {
+          await chrome.tabs.remove(tabId);
+          call(`/log?profile=${q(msg.profile)}&msg=${q("first tab (chat list) closed; the chat tabs stay open")}`);
+        }
+      } catch (e) {}
+    });
     return;
   }
   // open the given chats, each in its own tab. activeFirst: the first of them comes to the front
