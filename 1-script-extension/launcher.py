@@ -1,6 +1,6 @@
-# launcher.py (v2.7)  -  opens Chrome profiles in batches of 3.
-# The extension (claude_limit_closer) does the clicking and closes Chrome when
-# the limit message shows. This script opens profiles, keeps time, writes ONE
+# launcher.py (v3.0)  -  opens Chrome profiles in batches of 3.
+# The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
+# the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
 import os, sys, json, time, subprocess, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -8,7 +8,7 @@ from urllib.parse import urlparse, parse_qs, quote
 
 # ---------------- settings ----------------
 BATCH_SIZE = 3             # profiles opened together
-WAIT_AFTER_CLICKS = 2      # all chats / Continue clicks finished -> wait 2 seconds -> close (2.6: was 3)
+WAIT_AFTER_CLICKS = 2      # all chats / Continue clicks finished -> wait 2 seconds -> profile counts as done and the next batch may start (2.9: the profile is NOT closed)
 LAUNCH_GAP = 2             # seconds between opening two profiles
 NO_EXTENSION_SECONDS = 600 # slow internet: wait this long for the page to start before calling the extension missing
 NO_EXTENSION_KNOWN_SECONDS = 180  # profiles the start-up check already found WITHOUT the extension: do not hold the batch
@@ -18,12 +18,18 @@ PORT = 8765
 URL = "https://claude.ai/new"
 PROFILES = []              # empty = all profiles found in Chrome; or e.g. ["Default", "Profile 1"]
 LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "launcher.log")
+LOG_KEEP_DAYS = 3          # 2.8: at every start, log lines older than this many days are deleted
+LOG_MAX_BYTES = 1_000_000  # 2.8: and the log is cut to its newest ~1 MB if it is still bigger
+RAM_LIMIT_PERCENT = 80     # 3.0: PC memory (RAM) used at or above this -> do NOT open the next batch, wait until it is below
+RAM_CHECK_SECONDS = 5      # 3.0: how often to look at the RAM while waiting
+RAM_LOG_SECONDS = 60       # 3.0: how often the waiting is written to the log
 # ------------------------------------------
 
 state = {}
 known_missing = set()   # profiles the start-up check found without the extension
 last_refused = 0        # time of the last "refused request" log line
 current_batch = set()   # profiles of the batch that is running now
+late_limits = []        # profiles that were left open and hit the limit later (they closed themselves)
 lock = threading.Lock()
 
 
@@ -34,6 +40,39 @@ def log(p, msg):
         with open(LOG_FILE, "a", encoding="utf-8") as f:
             f.write(line + "\n")
     except OSError:
+        pass
+
+
+def trim_log():
+    """2.8: keep launcher.log small. Runs once at start-up: drops lines older than LOG_KEEP_DAYS
+    and, if the file is still bigger than LOG_MAX_BYTES, keeps only its newest lines. A failure here
+    never stops the launcher (the log just stays as it is)."""
+    try:
+        if not os.path.exists(LOG_FILE):
+            return
+        with open(LOG_FILE, encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+        cutoff = time.time() - LOG_KEEP_DAYS * 86400
+        keep, ok = [], True
+        for ln in lines:
+            try:
+                ok = time.mktime(time.strptime(ln[:19], "%Y-%m-%d %H:%M:%S")) >= cutoff
+            except ValueError:
+                pass  # a line without a time stamp stays with the line before it
+            if ok:
+                keep.append(ln)
+        size, start = 0, len(keep)
+        while start > 0 and size + len(keep[start - 1].encode("utf-8")) + 1 <= LOG_MAX_BYTES:
+            start -= 1
+            size += len(keep[start].encode("utf-8")) + 1
+        keep = keep[start:]
+        if len(keep) == len(lines):
+            return
+        tmp = LOG_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write("\n".join(keep) + ("\n" if keep else ""))
+        os.replace(tmp, LOG_FILE)
+    except Exception:
         pass
 
 
@@ -72,6 +111,11 @@ class Handler(BaseHTTPRequestHandler):
                     s["finished"] = True
                     s["result"] = "limit"
                     log(p, "LIMIT reached, Chrome closed itself. Text seen: " + (q.get("line") or [""])[0])
+                elif s["result"] != "limit":
+                    # 2.9: the profile was left open after its batch and has hit the limit since (a resumed chat)
+                    s["result"] = "limit"
+                    late_limits.append(p)
+                    log(p, "LIMIT reached later (profile was left open), Chrome closed itself. Text seen: " + (q.get("line") or [""])[0])
                 reply = "ok"
             elif s and u.path == "/ping":
                 now = time.time()
@@ -81,7 +125,7 @@ class Handler(BaseHTTPRequestHandler):
                     s["result"] = None
                     log(p, "extension answered late - continuing")
                 if s["finished"]:
-                    reply = "close"  # launcher is finished with this profile: its window must go
+                    reply = "wait"  # 2.9: launcher is finished with this profile; its window stays open (only the limit closes it)
                 else:
                     if s["hello"] is None:
                         s["hello"] = now
@@ -94,12 +138,11 @@ class Handler(BaseHTTPRequestHandler):
                         s["finished"] = True
                         status = s.get("status") or ""
                         if status in ("", "ok", "limit"):
-                            s["result"] = "closed"
-                            log(p, "no limit -> closing")
+                            s["result"] = "open"
+                            log(p, "no limit -> profile stays OPEN, next batch may start")
                         else:
                             s["result"] = "problem"
-                            log(p, f"PROBLEM: {status} -> closing anyway")
-                        reply = "close"
+                            log(p, f"PROBLEM: {status} -> profile stays open")
         self.send_response(200)
         self.send_header("Content-Type", "text/plain")
         self.end_headers()
@@ -195,16 +238,51 @@ def check_extensions(profiles):
     return bool(old or missing)
 
 
-def close_leftover_chrome():
-    """A profile that never answered, or ran out of time, still has its window open, and only
-    Chrome itself can close it. Every profile of this batch is finished by now, so ask Chrome to
-    close its windows (a normal close, nothing is killed by force)."""
-    log("", "closing leftover Chrome windows of this batch (normal close, not forced)")
+def ram_percent():
+    """3.0: how much of the PC memory is in use, in percent (None if it cannot be read: then no waiting)."""
     try:
-        subprocess.run(["taskkill", "/IM", "chrome.exe"], capture_output=True, timeout=30)
-    except Exception as e:
-        log("", f"could not close the leftover Chrome windows: {e}")
-    time.sleep(10)
+        if os.name == "nt":
+            import ctypes
+
+            class MEMSTATUS(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                            ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                            ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+            st = MEMSTATUS()
+            st.dwLength = ctypes.sizeof(MEMSTATUS)
+            if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+                return None
+            return float(st.dwMemoryLoad)
+        info = {}
+        with open("/proc/meminfo") as f:  # Linux / test machines
+            for ln in f:
+                k, v = ln.split(":")
+                info[k] = int(v.split()[0])
+        return 100.0 * (1 - info["MemAvailable"] / info["MemTotal"])
+    except Exception:
+        return None
+
+
+def wait_for_ram():
+    """3.0 (owner, 2026-12-08): while the RAM is at or above RAM_LIMIT_PERCENT the next batch is not opened.
+    The launcher keeps running (limit messages and pings of the open profiles are still handled) and goes on as
+    soon as the RAM is below the limit. Profiles that are already open are never touched."""
+    waited_since, last_log = None, 0
+    while True:
+        r = ram_percent()
+        if r is None or r < RAM_LIMIT_PERCENT:
+            if waited_since is not None:
+                log("", f"RAM {r:.0f}% is below {RAM_LIMIT_PERCENT}% again - going on (waited {time.time() - waited_since:.0f} s)")
+            return
+        now = time.time()
+        if waited_since is None:
+            waited_since = now
+        if now - last_log >= RAM_LOG_SECONDS or last_log == 0:
+            log("", f"RAM {r:.0f}% is at or above {RAM_LIMIT_PERCENT}% - the next batch waits (close some open profiles to go on)")
+            last_log = now
+        time.sleep(RAM_CHECK_SECONDS)
 
 
 def launch(chrome, p):
@@ -224,6 +302,7 @@ def main():
         sys.exit(f"Port {PORT} is busy. Close the other launcher window first.")
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
+    trim_log()
     chrome = find_chrome()
     remaining = find_profiles()
     log("", f"===== START: {len(remaining)} profiles, batch size {BATCH_SIZE} =====")
@@ -232,6 +311,7 @@ def main():
     results = {}
     n = 0
     while remaining:
+        wait_for_ram()
         batch, remaining = remaining[:BATCH_SIZE], remaining[BATCH_SIZE:]
         n += 1
         log("", f"--- batch {n}: {', '.join(batch)}")
@@ -269,13 +349,15 @@ def main():
             current_batch.clear()
         for p in batch:
             results[p] = state[p]["result"]
-        if any(results[p] in ("timeout", "no extension") for p in batch):
-            close_leftover_chrome()
+        left = [p for p in batch if results[p] in ("timeout", "no extension", "problem")]
+        if left:
+            # 2.9: nothing is closed by force any more (it would also close the profiles left open on purpose)
+            log("", f"left open without a proper finish: {', '.join(left)}")
         time.sleep(2)  # 2.6: was 5
     summary = {}
     for r in results.values():
         summary[r] = summary.get(r, 0) + 1
-    log("", f"===== FINISHED: {summary} =====")
+    log("", f"===== FINISHED: {summary} (open = left open on purpose; closed itself later at the limit: {len(late_limits)}) =====")
     bad = [p for p, r in results.items() if r in ("problem", "no extension", "timeout")]
     if bad:
         log("", f"CHECK these profiles (see the lines above): {', '.join(bad)}")

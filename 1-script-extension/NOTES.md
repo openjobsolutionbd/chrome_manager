@@ -1,10 +1,10 @@
-# Section 1: Claude Limit Closer - notes (extension v2.7, launcher.py v2.7)
+# Section 1: Claude Limit Closer - notes (extension v3.0, launcher.py v3.0)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
 ## What it does
 ~35 Chrome profiles are logged in to claude.ai. The tool opens them in batches of 3,
-continues paused chats, and closes each profile when the free limit is hit.
+continues paused chats, and closes a profile ONLY when the free limit is hit (2.9: the others stay open for the owner).
 
 ## Division of work (decided by the owner)
 - `extension/` acts like a human (as in the owner's video) and closes the profile's Chrome
@@ -16,14 +16,14 @@ continues paused chats, and closes each profile when the free limit is hit.
 1. First tab: page fully loaded -> wait 2.7 s -> click "View all" -> chat list: wait 3.25 s and until the list is stable.
 2. Listed chats (max 20) are opened in groups of `T.tabsAtOnce` (content.js, now 1 = one after another), each in its own tab; the first tab of a group comes to the FRONT (`openTabs` + `activeFirst` in background.js). The next group starts when the group before it has reported. The address carries `#cm=<profile>&job=<run>.<n>.<total>`.
 3. Each chat tab (2.6): one fast loop (300 ms) acts on the limit text or the "Continue" button THE MOMENT it shows up, even while loading; waits for a slow page up to 300 s; a loaded chat that shows no paused/limit text is left after 6 s (with such text but no button: 12 s). Real log 2026-12-07 (2.5): 54 of 56 chats had no button and waited 13 s each = about half of the run time. After the click it leaves as soon as the button is gone (else after 6.75 s clicks again) -> report `jobDone`. Chat tabs do not ping the launcher; they stay open.
-4. First tab waits until the tabs of the group reported (max 480 s per group since 2.4, else `PROBLEM:`) -> launcher waits 2 s since 2.6 (`WAIT_AFTER_CLICKS`) -> extension closes all windows of the profile.
+4. First tab waits until the tabs of the group reported (max 480 s per group since 2.4, else `PROBLEM:`) -> launcher waits 2 s since 2.6 (`WAIT_AFTER_CLICKS`) -> the profile counts as done and the next batch may start. Since 2.9 the profile is NOT closed (owner, 2026-12-08): it stays open with its chat tabs; the watcher in those tabs still clicks a late Continue, and if the limit appears later the extension closes the profile itself (launcher logs `LIMIT reached later`).
 Limit message seen at any time -> close the profile's windows immediately (only in a tab opened by launcher.py, i.e. one that has a profile name). Since 2.1 the extension closes by itself: it tells launcher.py (/limit), waits at most 0.6 s for the answer (2.6; was 1.5 s), then closes even if launcher.py did not answer (owner's decision 2026-12-06). Risk: a tab restored by Chrome with an old `#cm=` address would also close Chrome when the limit text shows.
 The walk ends with a status (`ok` / `limit` / reason it stopped / `not-started: ...`) that is sent with every ping; launcher.py logs `PROBLEM:` for anything but ok/limit.
 Waiting is done by background.js (covered windows slow down page timers).
 
 ## How the two talk
 Launcher opens `https://claude.ai/new#cm=<profile>`; the extension reads the profile
-name from the address and talks to `http://127.0.0.1:8765` (/ping, /limit, /log). /ping carries `done` and `status`. A profile that launcher.py already finished and that still pings gets `close`; a profile marked "no extension" that answers later in the SAME batch is revived ("extension answered late").
+name from the address and talks to `http://127.0.0.1:8765` (/ping, /limit, /log). /ping carries `done` and `status`. Since 2.9 launcher.py never answers `close` (before: a finished profile that still pinged got `close`); a profile marked "no extension" that answers later in the SAME batch is revived ("extension answered late").
 
 ## Install / run
 Load `extension/` in every profile (same folder for all; after replacing its files, the log line `walk started (extension vX)` shows which version really ran) (chrome://extensions -> Developer mode -> Load unpacked).
@@ -36,7 +36,7 @@ Remove the old claude_background_continue extension (double clicks). Close Chrom
   1. Limit text inside chat text no longer closes Chrome (banner must be a short block starting with "You are out of ..."; chat reply / user message / code / typing box excluded). If the real banner does not start that way, the log line `limit-like text seen but it is not a banner` shows it: READ IT FIRST.
   2. Hand-opened claude.ai pages (no profile name) never close Chrome.
   3. Ping starts at once (no waiting for page load); late profiles are revived / closed (see above); `NO_EXTENSION_SECONDS` = 600 since 2.4 (180 s only for profiles the start-up check already found without the extension).
-  4. Batch end with a "timeout"/"no extension" profile -> launcher runs `taskkill /IM chrome.exe` (normal close, not forced). Chrome has ONE process for all profiles, so this closes every Chrome window; it runs only in that bad case. Not run on Windows yet.
+  4. (REMOVED in 2.9) Batch end with a "timeout"/"no extension" profile used to run `taskkill /IM chrome.exe`; Chrome has ONE process for all profiles, so it closed every Chrome window, including profiles left open on purpose. Now such profiles are only listed in the log (`left open without a proper finish`).
   5. Failed walks are logged as `PROBLEM:` and counted as `problem` (not `closed`).
 - v1.7/1.3.1 fixed more from the same review (tested: launcher requests with a real local server, extension with jsdom pages; NOT real Chrome/Windows):
   - A "Try again"/"Retry" button is clicked only inside the paused/limit bar (no generic fallback). If the real "Try again" is NOT inside such a bar it will no longer be clicked: the `DIAG:` log lines show it.
@@ -44,6 +44,9 @@ Remove the old claude_background_continue extension (double clicks). Close Chrom
   - launcher.py answers only requests with header `X-CLC: 1` (sent by background.js); OPTIONS and no-header requests get 403; no CORS header. Extension and launcher must be updated together.
   - Whole-page text is read once per second only when the page changed (5 s when idle).
 - Known, NOT fixed yet: (a) page reload in the middle of a walk: the walk is not resumed. Since 2.7 it is reported as `PROBLEM: not-started: this window already did its walk (page reloaded?)` (before 2.7 it was wrongly reported as ok); (b) logged-out profile (the page goes to /login) is reported as `PROBLEM` and closes at once; (c) English only ("View all", limit text): other languages need the real page texts first, not guessed; (d) a /new page WITHOUT a "View all" link (brand-new account with no chats, or a human-check page) waits up to `T.maxPage` = 600 s and holds its whole batch (owner chose long waits for slow internet; not changed). Found by code reading, NOT seen in a real log.
+- 3.0: RAM limit `RAM_LIMIT_PERCENT` = 80 (owner, 2026-12-08): before each batch `wait_for_ram()` waits while the PC memory is >= 80% and goes on below it; the launcher keeps running. Windows reads it with `GlobalMemoryStatusEx` (NOT yet run on a real PC; on Linux `/proc/meminfo`). If the memory is unreadable there is no waiting. The RAM does not fall by itself while profiles stay open.
+- 2.9 RISK (told to the owner): with every profile left open (about 34 profiles x 2-3 tabs) the PC needs much more RAM than before. First real run decides whether a limit (e.g. max open profiles) is needed. Result counts in the FINISHED line: `open` = left open on purpose, `limit` = closed at the limit, `problem` / `no extension` = left open too.
+- 2.8: `launcher.log` trims itself at every start (`LOG_KEEP_DAYS` = 3, `LOG_MAX_BYTES` = 1 MB; `trim_log()` in launcher.py). Older lines are gone, so send the owner's log soon after a run.
 - 2.7: when a chat tab cannot be opened, the log now shows the browser's own reason (`could not open a chat tab: ...`). Before, only "only 0 of N chat tabs could be opened" was logged and the cause (see the 2026-12-04/05 logs) stayed unknown. READ THAT LINE FIRST if it appears.
 - Covered windows (10 at once) may run slowly; check the log.
 
@@ -58,7 +61,7 @@ Remove the old claude_background_continue extension (double clicks). Close Chrom
 - (2026-12-04) Open every chat in a new tab, all at once. After a chat is checked its tab stays open. Gap between opening profiles: 2 s.
 - (2026-12-06) CHANGED after the real logs (all-at-once in background tabs: 0 Continue clicks in 173 chats, load 52 s on average; one at a time: 17 clicks in 49 chats, load 6 s): chats now open one after another, each in front; tabs still stay open. `T.tabsAtOnce` in content.js raises the number again (3 was tested only with fake pages). Owner approved the change.
 - Profiles launched one after another (2 s apart), maximized, in front. Batches of 3 (owner, 2026-12-07; was 10), no rounds.
-- Limit message seen -> close that profile at once. No limit -> all clicks done, wait 3 s (owner changed 10 -> 3 on 2026-12-04), close.
+- Limit message seen -> close that profile at once. No limit -> all clicks done, wait 2 s, then the NEXT batch starts and the profile STAYS OPEN (owner, 2026-12-08: he works in those profiles later; only the limit closes a profile; batches of 3 keep going).
 - No extension popup / log UI. All logs in ONE file (`launcher.log`) that the owner can show to Claude.
 - Send only changed files, not the whole zip. Final package name: ClaudeLimitCloser-vX.Y.zip.
 - Extension is installed by hand, once per profile (owner decided 2026-11-27). Do NOT build auto-loading from one folder.
