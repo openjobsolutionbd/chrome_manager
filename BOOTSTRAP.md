@@ -5,7 +5,7 @@ Written 2026-12-07 at the owner's request. Short entry point only: **NOTES.md is
 ## 1. Who and what
 - Owner is non-technical and speaks Bangla. Answer in simple Bangla, short, no jargon, no lectures; ask at most ONE question at a time; decide for him like a senior engineer. Verify with evidence before advising; never present a guess as fact.
 - This repo is `openjobsolutionbd/chrome_manager`. It is NOT the OJS repo (`open_job_solution`): OJS rules (its CLAUDE.md, `Tools/Repo cleanup/LOG.md`) do not apply here.
-- Four independent sections (`1-` to `4-`). Section 1 (`1-script-extension/`: `launcher.py` + Chrome extension "Claude Limit Closer") is the one worked on most.
+- Four independent sections (`1-` to `4-`). **Only Section 1 is active** (`1-script-extension/`: `launcher.py` + Chrome extension "Claude Limit Closer"). **Sections 2, 3 and 4 are FROZEN by the owner (2026-12-09): touch nothing in them** (see NOTES.md, Owner's rules).
 
 ## 2. First steps in every session
 1. `git clone --depth 1 https://github.com/openjobsolutionbd/chrome_manager` (one clone, long timeout), then read `NOTES.md`, then the NOTES.md of the section you will change.
