@@ -1,4 +1,4 @@
-# Section 1: Claude Limit Closer - notes (extension v3.1, launcher.py v3.1)
+# Section 1: Claude Limit Closer - notes (extension v3.2, launcher.py v3.2)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
@@ -60,6 +60,7 @@ Remove the old claude_background_continue extension (double clicks). Close Chrom
 
 ## Owner's rules for this section (said in chat)
 - (2026-12-09) When the launcher is clicked: first CLOSE every Chrome that is already open (any number), then open the profiles from the start (3.1: `close_old_chrome()`; normal `taskkill /IM chrome.exe`, and after `CLOSE_WAIT_SECONDS` (20 s) by force `/F /T`; setting `CLOSE_OLD_CHROME`). Risk: an unsaved page in an already-open Chrome is lost; a forced close can make Chrome offer to restore pages.
+- (2026-12-09) 3.2 (owner: "fix both"): `close_old_chrome()` runs only after `find_chrome()` and `find_profiles()` succeeded. A list page that has no chats after the wait, or that was left for another page (login), ends the walk with `STOP:` -> `PROBLEM:` (was `ok` for 0 chats). A real 0-chat profile is therefore also reported as PROBLEM (stays open, harmless); `STOP` for it still needs the 300 s list wait.
 - (2026-12-09) The first (main) tab opens claude.ai/chats directly. When all chat tabs are open and the work is done, the main tab closes itself: only the chat tabs stay (5 chats -> 5 tabs, not 6).
 - (2026-12-09) Already built before (2.9), confirmed by the owner: after Continue / Try again, a profile whose limit is over closes itself; a profile not at the limit stays open. About 34-35 profiles may end with only 10-15 still open: this is fine.
 - (2026-12-04) Open every chat in a new tab, all at once. After a chat is checked its tab stays open. Gap between opening profiles: 2 s.

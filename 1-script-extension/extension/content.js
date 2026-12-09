@@ -257,6 +257,7 @@
     let last = -1, same = 0;
     while (Date.now() - t0 < T.maxLoad) {
       await sleep(1000);
+      if (!onListPage()) return; // 3.2: sent away from the list (for example to the login page): do not wait for chats that will never come
       const n = chatLinks().length;
       same = n > 0 && n === last ? same + 1 : 0;
       last = n;
@@ -303,12 +304,11 @@
     }
     await sleep(T.firstList);
     await waitListLoaded();
+    // 3.2: a profile that is not logged in (or whose list never loaded) must show up as PROBLEM, not as a normal finish
+    if (!onListPage()) return stop("the chat list page did not stay open (not logged in?): " + location.pathname);
     const hrefs = [...new Set(chatLinks().map((a) => a.getAttribute("href")))].slice(0, 20);
     log(`found ${hrefs.length} chats`);
-    if (!hrefs.length) {
-      log("walk finished");
-      return "ok";
-    }
+    if (!hrefs.length) return stop("no chats found on the chat list (not logged in, the list did not load, or there really are no chats)");
     // chats are opened in groups of T.tabsAtOnce, each in its own tab (the first of a group in front);
     // the next group starts when the group before it is finished. The tabs stay open.
     const run = String(Date.now());
