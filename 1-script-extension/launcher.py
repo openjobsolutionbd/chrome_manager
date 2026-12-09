@@ -1,4 +1,4 @@
-# launcher.py (v3.1)  -  opens Chrome profiles in batches of 3.
+# launcher.py (v3.2)  -  opens Chrome profiles in batches of 3.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -350,9 +350,9 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     trim_log()
-    close_old_chrome()
     chrome = find_chrome()
     remaining = find_profiles()
+    close_old_chrome()  # 3.2: only after chrome.exe and the profile list were found, so a launcher that stops early has not closed anything
     log("", f"===== START: {len(remaining)} profiles, batch size {BATCH_SIZE} =====")
     if check_extensions(remaining):
         log("", "starting now (no waiting); the profiles above will not work until the extension is fixed")
