@@ -51,9 +51,24 @@
   let lastContinueClick = 0;
   let walkDone = false;
   let limitSent = false;
+  let limitSentAt = 0; // 3.3: the limit is sent again every LIMIT_RESEND_MS while the text is still there (a window the owner is using is kept, and must close later)
+  const LIMIT_RESEND_MS = 30000;
   let walking = false;
   let openedChats = 0; // 3.1: how many chat tabs the walk opened (the first tab closes itself only if there is at least one)
   let walkStatus = ""; // "ok" / "limit" / the reason the walk did not finish; sent to launcher.py
+
+  // ---------- 3.3: the owner is using this window ----------
+  // Only real input counts (isTrusted): the clicks of this extension are script events and are ignored.
+  // background.js then never closes this window at the limit while the owner is working in it.
+  let lastUserSent = 0;
+  const userActive = (e) => {
+    if (!e.isTrusted) return;
+    const now = Date.now();
+    if (now - lastUserSent < 10000) return;
+    lastUserSent = now;
+    send({ type: "userActive" });
+  };
+  for (const t of ["pointerdown", "keydown", "wheel"]) window.addEventListener(t, userActive, { capture: true, passive: true });
 
   // ---------- limit message (reset time) ----------
   // Real page text: "You are out of free messages until tomorrow at 12:50 AM".
@@ -189,8 +204,9 @@
       try {
         const line = limitLine();
         if (line) {
-          if (!limitSent) {
+          if (!limitSent || Date.now() - limitSentAt >= LIMIT_RESEND_MS) {
             limitSent = true;
+            limitSentAt = Date.now();
             // only a tab opened by launcher.py (it has a profile name) may close Chrome
             if (PROFILE) send({ type: "limit", profile: PROFILE, line: line.slice(0, 120) });
           }
@@ -289,7 +305,7 @@
 
   async function walk() {
     walking = true;
-    send({ type: "maximize" });
+    send({ type: "background" }); // 3.3: the window goes to the background (was: maximized); background.js decides
     log(`walk started (extension v${chrome.runtime.getManifest().version})`);
     if (onListPage()) {
       // 3.1: already on the chat list: no "View all" click needed
@@ -308,6 +324,7 @@
     if (!onListPage()) return stop("the chat list page did not stay open (not logged in?): " + location.pathname);
     const hrefs = [...new Set(chatLinks().map((a) => a.getAttribute("href")))].slice(0, 20);
     log(`found ${hrefs.length} chats`);
+    log(`window size ${innerWidth}x${innerHeight}`); // 3.3: check that the chat list is not squeezed into a narrow layout while the window is minimized
     if (!hrefs.length) return stop("no chats found on the chat list (not logged in, the list did not load, or there really are no chats)");
     // chats are opened in groups of T.tabsAtOnce, each in its own tab (the first of a group in front);
     // the next group starts when the group before it is finished. The tabs stay open.
@@ -400,9 +417,9 @@
         walking = false;
         send({ type: "jobDone", run: JOB.run, n: JOB.n });
       });
-  } else if (location.pathname === "/new" || location.pathname === "/" || (onListPage() && FROM_LAUNCHER)) {
-    // 3.1: the list page starts a walk only when launcher.py opened it (address carries #cm=); a chat list the owner
-    // opens by hand never starts a walk
+  } else if (FROM_LAUNCHER && (location.pathname === "/new" || location.pathname === "/" || onListPage())) {
+    // 3.3: a walk starts only in the tab launcher.py opened (address/sessionStorage carries #cm=). A claude.ai page the
+    // owner opens by hand (/new, /, chat list) never starts a walk, so it cannot disturb the work he is doing
     chrome.runtime.sendMessage({ type: "shouldScan" }, (yes) => {
       if (yes)
         walk()

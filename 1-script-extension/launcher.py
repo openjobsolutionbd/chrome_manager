@@ -1,4 +1,4 @@
-# launcher.py (v3.2)  -  opens Chrome profiles in batches of 3.
+# launcher.py (v3.3)  -  opens Chrome profiles in batches of 3.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -10,7 +10,9 @@ from urllib.parse import urlparse, parse_qs, quote
 BATCH_SIZE = 3             # profiles opened together
 WAIT_AFTER_CLICKS = 2      # all chats / Continue clicks finished -> wait 2 seconds -> profile counts as done and the next batch may start (2.9: the profile is NOT closed)
 LAUNCH_GAP = 2             # seconds between opening two profiles
-NO_EXTENSION_SECONDS = 600 # slow internet: wait this long for the page to start before calling the extension missing
+NO_EXTENSION_SECONDS = 300 # 3.3 (was 600): slow internet: wait this long for the page to start before calling the extension missing
+PROBE_AFTER_SECONDS = 90   # 3.3: the last profile(s) of a batch have not answered for this long -> open ONE profile of the next batch as a test
+PROBE_WAIT_SECONDS = 90    # 3.3: how long the test profile gets to answer (answers = the internet is fine, only the stuck profile is slow)
 NO_EXTENSION_KNOWN_SECONDS = 180  # profiles the start-up check already found WITHOUT the extension: do not hold the batch
 PROFILE_MAX_SECONDS = 45 * 60
 BATCH_MAX_SECONDS = 60 * 60
@@ -25,6 +27,14 @@ RAM_CHECK_SECONDS = 5      # 3.0: how often to look at the RAM while waiting
 RAM_LOG_SECONDS = 60       # 3.0: how often the waiting is written to the log
 CLOSE_OLD_CHROME = True    # 3.1: at start, close every Chrome that is already open (all profiles), then open the profiles fresh
 CLOSE_WAIT_SECONDS = 20    # 3.1: how long to wait for Chrome to close by itself before it is closed by force
+# 3.3: Chrome slows down windows that are covered or minimized (timers, priority). The first Chrome that starts decides this for
+# every profile, so these flags go on every launch; they only count when this launcher started Chrome (close_old_chrome ran first).
+CHROME_NO_SLOWDOWN = [
+    "--disable-background-timer-throttling",
+    "--disable-backgrounding-occluded-windows",
+    "--disable-renderer-backgrounding",
+    "--disable-features=CalculateNativeWinOcclusion",
+]
 # ------------------------------------------
 
 state = {}
@@ -109,15 +119,21 @@ class Handler(BaseHTTPRequestHandler):
                 log(p, (q.get("msg") or [""])[0])
                 reply = "ok"
             elif s and u.path == "/limit":
+                # 3.3: kept = windows the owner is using; the extension does not close them (it asks again every 30 s)
+                kept_txt = (q.get("kept") or ["0"])[0]
+                kept = int(kept_txt) if kept_txt.isdigit() else 0
+                what = (f"{kept} window(s) stay open: you are using them, they close by themselves when you stop" if kept
+                        else "Chrome closed itself")
+                text = (q.get("line") or [""])[0]
                 if not s["finished"] or s["result"] == "no extension":
                     s["finished"] = True
                     s["result"] = "limit"
-                    log(p, "LIMIT reached, Chrome closed itself. Text seen: " + (q.get("line") or [""])[0])
+                    log(p, f"LIMIT reached, {what}. Text seen: " + text)
                 elif s["result"] != "limit":
                     # 2.9: the profile was left open after its batch and has hit the limit since (a resumed chat)
                     s["result"] = "limit"
                     late_limits.append(p)
-                    log(p, "LIMIT reached later (profile was left open), Chrome closed itself. Text seen: " + (q.get("line") or [""])[0])
+                    log(p, f"LIMIT reached later (profile was left open), {what}. Text seen: " + text)
                 reply = "ok"
             elif s and u.path == "/ping":
                 now = time.time()
@@ -337,6 +353,7 @@ def launch(chrome, p):
         chrome,
         f"--profile-directory={p}",
         "--start-maximized",
+        *CHROME_NO_SLOWDOWN,
         "--new-window",
         f"{URL}#cm={quote(p)}",
     ])
@@ -358,18 +375,26 @@ def main():
         log("", "starting now (no waiting); the profiles above will not work until the extension is fixed")
     results = {}
     n = 0
-    while remaining:
-        wait_for_ram()
-        batch, remaining = remaining[:BATCH_SIZE], remaining[BATCH_SIZE:]
+    probe = None  # 3.3: a profile of the next batch that was opened early as a test (already launched)
+    while remaining or probe:
+        if probe is None:
+            wait_for_ram()
+        batch = ([probe] if probe else []) + remaining[:BATCH_SIZE - (1 if probe else 0)]
+        remaining = remaining[len(batch) - (1 if probe else 0):]
+        pre_launched, probe = probe, None
+        probe_done = False  # one test per batch
         n += 1
         log("", f"--- batch {n}: {', '.join(batch)}")
         with lock:
             current_batch.clear()
             current_batch.update(batch)
             for p in batch:
-                state[p] = {"hello": None, "finished": False, "result": None}
+                if p != pre_launched:  # the test profile keeps its state (it may have answered already)
+                    state[p] = {"hello": None, "finished": False, "result": None}
         t0 = time.time()
         for p in batch:
+            if p == pre_launched:
+                continue  # already opened as a test
             launch(chrome, p)
             state[p]["launched"] = time.time()
             time.sleep(LAUNCH_GAP)
@@ -385,6 +410,30 @@ def main():
                         s["result"] = "no extension"
                         log(p, f"no answer from the extension after {wait_limit} s - not installed in this profile, or the page is very slow")
                 all_done = all(state[p]["finished"] for p in batch)
+                silent = [p for p in batch if not state[p]["finished"] and state[p]["hello"] is None and now - state[p]["launched"] > PROBE_AFTER_SECONDS]
+                others_ok = all(state[p]["finished"] or state[p]["hello"] is not None or p in silent for p in batch)
+            if not all_done and silent and remaining and not probe_done and others_ok and all(state[p]["finished"] for p in batch if p not in silent):
+                # 3.3 (owner): only the last profile(s) of this batch are silent. Open the FIRST profile of the next batch as a test.
+                probe_done = True
+                probe = remaining.pop(0)
+                log("", f"{', '.join(silent)} silent for {PROBE_AFTER_SECONDS} s -> opening {probe} (first of the next batch) as a test: is it the internet or only this profile?")
+                with lock:
+                    state[probe] = {"hello": None, "finished": False, "result": None}
+                launch(chrome, probe)
+                state[probe]["launched"] = time.time()
+                end = time.time() + PROBE_WAIT_SECONDS
+                while time.time() < end and state[probe]["hello"] is None:
+                    time.sleep(1)
+                if state[probe]["hello"] is not None:
+                    log("", f"test profile {probe} answered after {time.time() - state[probe]['launched']:.0f} s -> internet is fine, {', '.join(silent)} is the slow one: leaving it open and going on")
+                    with lock:
+                        for p in silent:
+                            if not state[p]["finished"]:
+                                state[p]["finished"] = True
+                                state[p]["result"] = "stuck"
+                    break
+                log("", f"test profile {probe} did not answer in {PROBE_WAIT_SECONDS} s -> the internet or the PC is slow: nothing more is opened, waiting")
+                continue
             if all_done or now - t0 > BATCH_MAX_SECONDS:
                 break
         with lock:
@@ -397,7 +446,7 @@ def main():
             current_batch.clear()
         for p in batch:
             results[p] = state[p]["result"]
-        left = [p for p in batch if results[p] in ("timeout", "no extension", "problem")]
+        left = [p for p in batch if results[p] in ("timeout", "no extension", "problem", "stuck")]
         if left:
             # 2.9: nothing is closed by force any more (it would also close the profiles left open on purpose)
             log("", f"left open without a proper finish: {', '.join(left)}")
@@ -406,7 +455,7 @@ def main():
     for r in results.values():
         summary[r] = summary.get(r, 0) + 1
     log("", f"===== FINISHED: {summary} (open = left open on purpose; closed itself later at the limit: {len(late_limits)}) =====")
-    bad = [p for p, r in results.items() if r in ("problem", "no extension", "timeout")]
+    bad = [p for p, r in results.items() if r in ("problem", "no extension", "timeout", "stuck")]
     if bad:
         log("", f"CHECK these profiles (see the lines above): {', '.join(bad)}")
 

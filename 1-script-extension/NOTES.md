@@ -1,4 +1,4 @@
-# Section 1: Claude Limit Closer - notes (extension v3.2, launcher.py v3.2)
+# Section 1: Claude Limit Closer - notes (extension v3.3, launcher.py v3.3)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
@@ -36,7 +36,7 @@ Remove the old claude_background_continue extension (double clicks). Close Chrom
 - v1.6/1.3.0 fixed the five big bugs of the 2026-12-04 review (tested with a simulated launcher client and jsdom pages, NOT real Chrome/Windows):
   1. Limit text inside chat text no longer closes Chrome (banner must be a short block starting with "You are out of ..."; chat reply / user message / code / typing box excluded). If the real banner does not start that way, the log line `limit-like text seen but it is not a banner` shows it: READ IT FIRST.
   2. Hand-opened claude.ai pages (no profile name) never close Chrome.
-  3. Ping starts at once (no waiting for page load); late profiles are revived / closed (see above); `NO_EXTENSION_SECONDS` = 600 since 2.4 (180 s only for profiles the start-up check already found without the extension).
+  3. Ping starts at once (no waiting for page load); late profiles are revived / closed (see above); `NO_EXTENSION_SECONDS` = 600 since 2.4, 300 since 3.3 (owner: "half") (180 s only for profiles the start-up check already found without the extension).
   4. (REMOVED in 2.9) Batch end with a "timeout"/"no extension" profile used to run `taskkill /IM chrome.exe`; Chrome has ONE process for all profiles, so it closed every Chrome window, including profiles left open on purpose. Now such profiles are only listed in the log (`left open without a proper finish`).
   5. Failed walks are logged as `PROBLEM:` and counted as `problem` (not `closed`).
 - v1.7/1.3.1 fixed more from the same review (tested: launcher requests with a real local server, extension with jsdom pages; NOT real Chrome/Windows):
@@ -56,7 +56,7 @@ Remove the old claude_background_continue extension (double clicks). Close Chrom
 - The limit banner WAS detected in real Chrome (2 of 10 profiles, closed itself within ~1 s): real text is "You are out of free messages(opens in new tab) until 2..." (the log keeps only up to the first digit after "until").
 - The 3 s wait after the last click (launcher.py 1.3.2) is the owner's choice: chats are closed 3-6 s after Continue, so only profiles already at/near the limit show a LIMIT line.
 - Before launcher 1.3.4 the start-up check wrongly said "NOT installed" for every profile (unpacked extensions have no stored manifest in Preferences); fixed in 1.3.4.
-- Extension must be installed by hand in each profile (Load unpacked, same folder). Profiles without it wait up to 600 s (180 s if the start-up check already reported them) and show "no answer from the extension". Use `PROFILES` in launcher.py to run only the profiles that have it.
+- Extension must be installed by hand in each profile (Load unpacked, same folder). Profiles without it wait up to 300 s (180 s if the start-up check already reported them) and show "no answer from the extension". Use `PROFILES` in launcher.py to run only the profiles that have it.
 
 ## Owner's rules for this section (said in chat)
 - (2026-12-09) When the launcher is clicked: first CLOSE every Chrome that is already open (any number), then open the profiles from the start (3.1: `close_old_chrome()`; normal `taskkill /IM chrome.exe`, and after `CLOSE_WAIT_SECONDS` (20 s) by force `/F /T`; setting `CLOSE_OLD_CHROME`). Risk: an unsaved page in an already-open Chrome is lost; a forced close can make Chrome offer to restore pages.
@@ -83,7 +83,7 @@ Remove the old claude_background_continue extension (double clicks). Close Chrom
 - v1.4 also writes `DIAG:` lines to `launcher.log` when the limit text is on the page but no Continue button is found (lists the real buttons it sees). If the click still fails, READ THESE LINES FIRST: they show what the real page contains.
 - Logs only reach `launcher.log` while `launcher.py` is running.
 - Slow internet (v1.3): the walk waits for every chat and the chat list to load (up to 300 s since 2.4; first page, "View all" and the list up to 600 s); load times are logged ("loaded after N s").
-- Slow internet (owner, 2026-12-07): wait until the window has really loaded. 2.4 raised: first page and list 60-90 -> 600 s, chat page 90 -> 300 s, group 180 -> 480 s, `NO_EXTENSION_SECONDS` 180 -> 600, `PROFILE_MAX_SECONDS` 15 -> 45 min, `BATCH_MAX_SECONDS` 25 -> 60 min. NOT tested on real slow internet.
+- Slow internet (owner, 2026-12-07): wait until the window has really loaded. 2.4 raised: first page and list 60-90 -> 600 s, chat page 90 -> 300 s, group 180 -> 480 s, `NO_EXTENSION_SECONDS` 180 -> 600 (3.3: 300), `PROFILE_MAX_SECONDS` 15 -> 45 min, `BATCH_MAX_SECONDS` 25 -> 60 min. NOT tested on real slow internet.
 - (Old note, done long ago: run with a small `BATCH_SIZE` and send `launcher.log`.)
 
 ## 1.8 test status
@@ -91,3 +91,4 @@ Remove the old claude_background_continue extension (double clicks). Close Chrom
 - Owner's 1.7 log (2026-12-04): profiles listed 1-4 chats each. In one chat "no Continue button" was logged and the watcher clicked "continue" 2 s later: the button can appear later than the 12 s search.
 - Real run of 1.8 (2026-12-04 10:00 log): freshly installed profiles opened chat tabs; profiles that already had the extension logged `only 0 of N chat tabs could be opened`. Probable cause (NOT confirmed): Chrome kept the old background.js there; fix to try: press reload on chrome://extensions in those profiles. In the opened tabs the job found no Continue (once the watcher clicked it 4 s later); not yet explained.
 - (owner, 2026-12-07) Faster Continue click and profile close, with the internet speed in mind (2.6): page/limit check every 0.5 s (was 1 s), chat tab checks every 0.3 s while loading, ping 1 s (was 2 s), launcher poll 1 s (was 2 s), close wait 2 s (was 3 s), /new page waits 1.5 s + 1 s (were 2.7 + 3.25 s). Everything still waits for the page itself (condition-based), so a slow connection is not rushed. Tested on fake pages in Chromium (fast / slow / no button / button stays); NOT on real claude.ai.
+- (2026-12-09) 3.3 (owner): `NO_EXTENSION_SECONDS` 600 -> 300; walk only in the launcher-opened tab; windows in use (focused or trusted input in the last 10 min) are not closed at the limit (re-checked every 30 s); new windows minimized; Chrome no-slowdown flags; probe profile (see CHANGELOG, `PROBE_AFTER_SECONDS`/`PROBE_WAIT_SECONDS` = 90, a guess). Tested only on fake pages + a simulation of the batch loop, NOT on real Windows/claude.ai. Known: a focused window that stays focused while the owner is away is also kept at the limit.
