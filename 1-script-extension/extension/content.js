@@ -78,10 +78,17 @@
   const LIMIT_ANY = [
     /out of (free )?messages.{0,60}?(until|resets?).{0,40}?\d/i,
     /(usage )?limit (reached|resets?)\s*(at|in)\s*\d/i,
+    // 3.3: two more real texts (owner's screenshots, 2026-12-09)
+    /(your )?free messages (return|reset).{0,40}?\d/i,
+    /you hit your .{0,20}limit.{0,80}?(resets?|return).{0,40}?\d/i,
+    /usage limit reached/i,
   ];
   const LIMIT_BANNER = [
     /^(you are |you're |you\u2019re |you have )?out of (free )?messages.{0,60}?(until|resets?).{0,40}?\d/i,
     /^(usage )?limit (reached|resets?)\s*(at|in)\s*\d/i,
+    /^(your )?free messages (return|reset).{0,40}?\d/i,
+    /^you hit your .{0,20}limit.{0,80}?(resets?|return).{0,40}?\d/i,
+    /^usage limit reached\.?$/i,
   ];
   const CHAT_TEXT = '[data-testid="user-message"], .font-claude-response, .font-claude-message, [data-is-streaming], pre, code, textarea, [contenteditable="true"]';
   let lastBannerScan = 0, lastBanner = null, ignoredLogged = 0, ignoredLast = 0;

@@ -26,7 +26,7 @@ RAM_LIMIT_PERCENT = 80     # 3.0: PC memory (RAM) used at or above this -> do NO
 RAM_CHECK_SECONDS = 5      # 3.0: how often to look at the RAM while waiting
 RAM_LOG_SECONDS = 60       # 3.0: how often the waiting is written to the log
 CLOSE_OLD_CHROME = True    # 3.1: at start, close every Chrome that is already open (all profiles), then open the profiles fresh
-CLOSE_WAIT_SECONDS = 20    # 3.1: how long to wait for Chrome to close by itself before it is closed by force
+CLOSE_WAIT_SECONDS = 60    # 3.1: how long to wait for Chrome to close by itself before it is closed by force
 # 3.3: Chrome slows down windows that are covered or minimized (timers, priority). The first Chrome that starts decides this for
 # every profile, so these flags go on every launch; they only count when this launcher started Chrome (close_old_chrome ran first).
 CHROME_NO_SLOWDOWN = [
@@ -34,6 +34,7 @@ CHROME_NO_SLOWDOWN = [
     "--disable-backgrounding-occluded-windows",
     "--disable-renderer-backgrounding",
     "--disable-features=CalculateNativeWinOcclusion",
+    "--hide-crash-restore-bubble",  # no "Restore pages? Chrome didn't shut down correctly" after a forced close
 ]
 # ------------------------------------------
 
