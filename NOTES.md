@@ -14,7 +14,7 @@ Owner-কে সহজ বাংলায় সংক্ষেপে বলতে 
 - 4-display-pixel-safe/ - Section 4: independent Python/UI Automation line focused on structural target selection across display sizes, resolutions and DPI. Current version 4.1.4.
 
 **All four sections are TOTALLY independent.** Each folder holds its own copy of every file it needs. Never make one section import, call or point to another section's files. When fixing a copied program, change and record it only in that section.
-- Folder names start with section number (1-, 2-, 3-, 4-). All four are active development lines.
+- Folder names start with section number (1-, 2-, 3-, 4-). Only Section 1 is an active development line; Sections 2, 3 and 4 are FROZEN (owner, 2026-12-09, see Owner's rules).
 - Section 1 uses the launcher.py header and extension/manifest.json as version sources; both must show the SAME number (from 2.0). Sections 2/3/4 use TOOLKIT_VERSION in their own Chrome_Opener.py.
 - The root README, each section README, CHANGELOG, NOTES and VERSION.md must agree.
 - .gitignore hides __pycache__/ and private runtime files (activity_log.txt, profile_state.json, report.txt, launcher.log). Never force-add them. EXCEPTION (owner, 2026-12-05): `1-script-extension/launcher.log` is kept in the repo.
@@ -23,6 +23,7 @@ Read the relevant section NOTES.md before changing that version.
 ## Owner's rules
 - No lectures. Say only what blocks what the owner wants and what the owner must do to remove it. Verify with evidence before advising.
 - Propose extras first; do not build them before the owner agrees.
+- (2026-12-09) FROZEN: Sections 2, 3 and 4 (`2-ten-profile-limit/`, `3-auto-continue-limit/`, `4-display-pixel-safe/`). The owner does not want any work on them. Do not edit, rename, re-version or "clean up" anything inside those folders (code, docs, file names, versions), and do not copy from or point to them. Only the owner can lift the freeze, in chat. The CI check keeps running on them as before. Only Section 1 is worked on.
 - The repo is the main handoff source: it must hold everything another session needs.
 - After a merge, tell the owner with a green check mark next to the word merge, exactly in this form: "✅মার্জ (PR #N)" (check mark first, then মার্জ). Use the check mark only when the merge really happened.
 
