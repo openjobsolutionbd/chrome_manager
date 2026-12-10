@@ -129,10 +129,23 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === "shouldScan" && winId != null) {
     chrome.storage.session.get("scanned").then((d) => {
       const scanned = d.scanned || {};
-      if (scanned[winId]) return sendResponse(false);
-      scanned[winId] = true;
-      chrome.storage.session.set({ scanned }).then(() => sendResponse(true));
+      const tabId = sender.tab && sender.tab.id;
+      const prev = scanned[winId];
+      // 3.4: a walk that was STARTED but not FINISHED is resumed when the SAME tab asks again (the page was reloaded in the
+      // middle of it). A finished walk, or another tab of the window, is refused as before. Chats that are already done show
+      // no Continue button any more, so nothing is clicked twice.
+      if (prev && !(prev.state === "running" && prev.tabId === tabId)) return sendResponse(false);
+      scanned[winId] = { state: "running", tabId };
+      chrome.storage.session.set({ scanned }).then(() => sendResponse(prev ? "resume" : true));
     });
     return true; // async answer
+  }
+  if (msg.type === "walkFinished" && winId != null) {
+    chrome.storage.session.get("scanned").then((d) => {
+      const scanned = d.scanned || {};
+      scanned[winId] = { state: "done", tabId: sender.tab && sender.tab.id };
+      chrome.storage.session.set({ scanned });
+    });
+    return false;
   }
 });

@@ -49,6 +49,7 @@
   const log = (msg) => send({ type: "log", profile: PROFILE || "manual", msg });
 
   let lastContinueClick = 0;
+  const clickCount = new WeakMap(); // 3.4: how often the watcher pressed each button
   let walkDone = false;
   let limitSent = false;
   let limitSentAt = 0; // 3.3: the limit is sent again every LIMIT_RESEND_MS while the text is still there (a window the owner is using is kept, and must close later)
@@ -143,17 +144,26 @@
     return el.getClientRects().length > 0;
   }
   function actionName(el) {
-    for (const raw of [el.innerText, el.getAttribute("aria-label"), el.getAttribute("title"), el.value, el.textContent]) {
+    // 3.4: the name must come from the visible TEXT of the button. An icon-only button (aria-label "Retry" under a chat
+    // message) is NOT the paused bar's button and is never clicked (it would regenerate the answer)
+    for (const raw of [el.innerText, el.value, el.textContent]) {
       const m = norm(raw).match(/^(continue|try again|retry)(?=$|[\s:·])/);
       if (m) return m[1];
     }
     return null;
   }
   function limitContext(el) {
+    // 3.4: a button inside chat text / code / the typing box is never the limit bar's button
+    if (el.closest(CHAT_TEXT)) return null;
     let p = el.parentElement;
     for (let i = 1; i <= 12 && p && p !== document.body; i++, p = p.parentElement) {
       if (!shown(p)) continue;
-      const t = norm(p.innerText || p.textContent);
+      let t = norm(p.innerText || p.textContent);
+      // 3.4: words that are only chat text (a chat that TALKS about the usage limit) do not count as the limit bar
+      for (const c of p.querySelectorAll(CHAT_TEXT)) {
+        const ct = norm(c.innerText || c.textContent);
+        if (ct) t = t.split(ct).join(" ");
+      }
       if (MARKERS.some((m) => t.includes(m))) return t.length + i * 3;
     }
     return null;
@@ -215,10 +225,12 @@
         if (walking) continue; // the walk clicks Continue itself, with the video timing
         if (Date.now() - lastContinueClick < 6000) continue;
         const b = findContinue();
-        if (b) {
+        if (b && (clickCount.get(b) || 0) >= 3) diagnose(); // 3.4: the same button was pressed 3 times and is still there: stop pressing it
+        else if (b) {
           lastContinueClick = Date.now();
+          clickCount.set(b, (clickCount.get(b) || 0) + 1);
           press(b);
-          log(`clicked "${norm(b.textContent)}" (watcher)`);
+          log(`clicked "${actionName(b)}" (watcher) button text="${norm(b.textContent).slice(0, 40)}" aria="${norm(b.getAttribute("aria-label")).slice(0, 40)}" page=${location.pathname}`);
         } else diagnose();
       } catch (e) {}
     }
@@ -421,6 +433,7 @@
     // 3.3: a walk starts only in the tab launcher.py opened (address/sessionStorage carries #cm=). A claude.ai page the
     // owner opens by hand (/new, /, chat list) never starts a walk, so it cannot disturb the work he is doing
     chrome.runtime.sendMessage({ type: "shouldScan" }, (yes) => {
+      if (yes && yes === "resume") log("page was reloaded in the middle of the walk - starting the walk again (finished chats show no Continue button)");
       if (yes)
         walk()
           .then((st) => { walkStatus = st; })
@@ -428,6 +441,7 @@
           .finally(() => {
             walking = false;
             walkDone = true;
+            send({ type: "walkFinished" }); // 3.4: from now on this window's walk counts as complete (not repeated)
           });
       else {
         // 2.7: this window already did its walk (the page was reloaded in the middle of it, or a second
