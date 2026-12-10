@@ -67,6 +67,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     }).catch(() => {});
     return;
   }
+  // 3.6 (owner): before chat tabs are opened, ask launcher.py whether the PC is too busy (RAM / CPU at 70 %). "wait" -> content.js waits.
+  if (msg.type === "gate") {
+    call("/gate").then((r) => sendResponse(r === "wait" ? "wait" : "go"));
+    return true;
+  }
   if (msg.type === "log") {
     call(`/log?profile=${q(msg.profile)}&msg=${q(msg.msg)}`);
     return;

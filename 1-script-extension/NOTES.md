@@ -1,4 +1,4 @@
-# Section 1: Claude Limit Closer - notes (extension v3.5, launcher.py v3.5)
+# Section 1: Claude Limit Closer - notes (extension v3.6, launcher.py v3.6)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
@@ -94,3 +94,4 @@ Remove the old claude_background_continue extension (double clicks). Close Chrom
 - (2026-12-09) 3.3 (owner): `NO_EXTENSION_SECONDS` 600 -> 300; walk only in the launcher-opened tab; windows in use (focused or trusted input in the last 10 min) are not closed at the limit (re-checked every 30 s); new windows minimized; Chrome no-slowdown flags; probe profile (see CHANGELOG, `PROBE_AFTER_SECONDS`/`PROBE_WAIT_SECONDS` = 90, a guess). Tested only on fake pages + a simulation of the batch loop, NOT on real Windows/claude.ai. Known: a focused window that stays focused while the owner is away is also kept at the limit.
 - (2026-12-10) 3.4: fixed 4 bugs from the v3.2 bug report (checked by code + fake pages): watcher no longer presses icon-only "Retry" or buttons in chat text; click log shows real names; interrupted walk resumes in the same tab (may reopen chat tabs); late answer -> `late` in summary. Still not tested on real Windows/claude.ai.
 - (2026-12-10) 3.5: deep check of 3.3/3.4 found that merged 3.3 had lost commit 3e57120 (3 limit texts, restore-bubble flag, 60 s close wait) and that minimized windows + background chat tabs contradict the 2026-12-06 real logs (0 clicks in 173 chats). Both fixed; MINIMIZE_NEW_WINDOWS is now false until a real test. Known: a window the owner uses in a non-claude.ai tab and then leaves is closed at the next limit resend.
+- (2026-12-10) 3.6 (owner): RAM limit 80 -> 70 and a new CPU limit 70 (average of the last 5 s). Launcher: `load_busy()`, `wait_for_ram()` now waits for RAM or CPU; `/gate` endpoint; extension asks `/gate` before each chat tab group and waits while "wait". CPU on Windows via `GetSystemTimes` (not run on real Windows); on Linux `/proc/stat`. Unreadable -> no waiting.
