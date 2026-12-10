@@ -1,4 +1,4 @@
-# Section 1: Claude Limit Closer - notes (extension v3.3, launcher.py v3.3)
+# Section 1: Claude Limit Closer - notes (extension v3.4, launcher.py v3.4)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
@@ -92,3 +92,4 @@ Remove the old claude_background_continue extension (double clicks). Close Chrom
 - Real run of 1.8 (2026-12-04 10:00 log): freshly installed profiles opened chat tabs; profiles that already had the extension logged `only 0 of N chat tabs could be opened`. Probable cause (NOT confirmed): Chrome kept the old background.js there; fix to try: press reload on chrome://extensions in those profiles. In the opened tabs the job found no Continue (once the watcher clicked it 4 s later); not yet explained.
 - (owner, 2026-12-07) Faster Continue click and profile close, with the internet speed in mind (2.6): page/limit check every 0.5 s (was 1 s), chat tab checks every 0.3 s while loading, ping 1 s (was 2 s), launcher poll 1 s (was 2 s), close wait 2 s (was 3 s), /new page waits 1.5 s + 1 s (were 2.7 + 3.25 s). Everything still waits for the page itself (condition-based), so a slow connection is not rushed. Tested on fake pages in Chromium (fast / slow / no button / button stays); NOT on real claude.ai.
 - (2026-12-09) 3.3 (owner): `NO_EXTENSION_SECONDS` 600 -> 300; walk only in the launcher-opened tab; windows in use (focused or trusted input in the last 10 min) are not closed at the limit (re-checked every 30 s); new windows minimized; Chrome no-slowdown flags; probe profile (see CHANGELOG, `PROBE_AFTER_SECONDS`/`PROBE_WAIT_SECONDS` = 90, a guess). Tested only on fake pages + a simulation of the batch loop, NOT on real Windows/claude.ai. Known: a focused window that stays focused while the owner is away is also kept at the limit.
+- (2026-12-10) 3.4: fixed 4 bugs from the v3.2 bug report (checked by code + fake pages): watcher no longer presses icon-only "Retry" or buttons in chat text; click log shows real names; interrupted walk resumes in the same tab (may reopen chat tabs); late answer -> `late` in summary. Still not tested on real Windows/claude.ai.

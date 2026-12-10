@@ -1,4 +1,4 @@
-# launcher.py (v3.3)  -  opens Chrome profiles in batches of 3.
+# launcher.py (v3.4)  -  opens Chrome profiles in batches of 3.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -142,6 +142,11 @@ class Handler(BaseHTTPRequestHandler):
                     s["finished"] = False
                     s["result"] = None
                     log(p, "extension answered late - continuing")
+                if s["finished"] and s["result"] in ("no extension", "stuck") and p not in current_batch:
+                    # 3.4: the extension answered AFTER its batch was closed. Its work goes on by itself; the summary
+                    # must not call it "no extension" any more (it shows as "late")
+                    s["result"] = "late"
+                    log(p, "extension answered late (after its batch was closed) - it is working; counted as 'late', not as a problem")
                 if s["finished"]:
                     # 2.9: launcher is finished with this profile; its window stays open (only the limit closes it).
                     # 3.1: after a normal finish the extension may close its own first tab ("finished"); it never closes a profile.
@@ -451,6 +456,9 @@ def main():
             # 2.9: nothing is closed by force any more (it would also close the profiles left open on purpose)
             log("", f"left open without a proper finish: {', '.join(left)}")
         time.sleep(2)  # 2.6: was 5
+    for p in results:
+        if state[p]["result"] == "late":  # 3.4: answered after its batch was closed
+            results[p] = "late"
     summary = {}
     for r in results.values():
         summary[r] = summary.get(r, 0) + 1
