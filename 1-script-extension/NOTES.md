@@ -12,6 +12,15 @@ continues paused chats, and closes a profile ONLY when the free limit is hit (2.
 - `launcher.py` does everything else: opens profiles (3 at a time, then the next 3,
   no rounds), keeps time, writes `launcher.log` (one file), starts the next batch.
 
+## Files (moved here from the removed section1-blueprint.md, 2026-12-10)
+| File | Job |
+|---|---|
+| `launcher.bat` | runs `launcher.py` with `py` (else `python`); keeps the window open on errors |
+| `launcher.py` | opens profiles, keeps time, starts the next batch, writes `launcher.log`, local server on 127.0.0.1:8765, answers only requests with header `X-CLC: 1` |
+| `extension/content.js` | walks the chat list, clicks Continue / Try again, looks for the limit text |
+| `extension/background.js` | does the waiting (covered windows keep correct time), talks to launcher.py, opens chat tabs, closes windows |
+| `extension/manifest.json` | extension identity and permissions (version = launcher.py version) |
+
 ## Extension flow (1.8, 3.1)
 1. First tab (3.1: launcher opens `https://claude.ai/chats` directly): page fully loaded -> chat list: wait 1 s and until the list is stable. No "View all" click on the list page (the old path /new -> "View all" -> list is still there for a page that is not the list: 2.7 s + 3.25 s waits). A list page starts a walk ONLY if its address carries `#cm=` (a chat list the owner opens by hand never starts a walk).
 2. Listed chats (max 20) are opened in groups of `T.tabsAtOnce` (content.js, now 1 = one after another), each in its own tab; the first tab of a group comes to the FRONT (`openTabs` + `activeFirst` in background.js). The next group starts when the group before it has reported. The address carries `#cm=<profile>&job=<run>.<n>.<total>`.
