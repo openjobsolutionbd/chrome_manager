@@ -1,4 +1,4 @@
-# ১. Script + Browser Extension — Claude Limit Closer (Extension v3.6, launcher.py v3.6)
+# ১. Script + Browser Extension — Claude Limit Closer (Extension v3.7, launcher.py v3.7)
 
 > এই ফাইলটি প্রতিটি পরিবর্তনের সাথে সাথে আপডেট করতে হয় (নিয়ম: `../NOTES.md`-এর একদম উপরে)।
 
@@ -34,6 +34,7 @@ Chrome-এর অনেকগুলো প্রোফাইলে claude.ai ল
 - `RAM_LIMIT_PERCENT` — পিসির র‍্যাম এর বেশি ভরলে পরের ব্যাচ খোলা বন্ধ, নিচে নামলে আবার চালু (এখন ৭০)
 - `CPU_LIMIT_PERCENT` — প্রসেসর (শেষ ৫ সেকেন্ডের গড়) এর বেশি ব্যস্ত হলে একই রকম থামা (এখন ৭০)
 - `WAIT_AFTER_CLICKS` — সব ক্লিক শেষ হলে কত সেকেন্ড পর পরের ব্যাচ শুরু হতে পারে (এখন ২); প্রোফাইল বন্ধ হয় না
+- `PROFILE_SILENT_SECONDS` — কোনো প্রোফাইল "শুরু হয়েছে" বলার পর এত সেকেন্ড (এখন ৬০০ = ১০ মিনিট) কোনো সাড়া না দিলে লঞ্চার ওকে "আটকে গেছে" ধরে খোলা রেখে পরের ব্যাচে যায়
 - `PROFILES` — ফাঁকা থাকলে সব প্রোফাইল; নির্দিষ্ট করতে যেমন `["Default", "Profile 1"]`
 
 ## Continue চাপা না পড়লে

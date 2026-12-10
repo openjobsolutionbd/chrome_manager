@@ -1,4 +1,4 @@
-# launcher.py (v3.6)  -  opens Chrome profiles in batches of 3.
+# launcher.py (v3.7)  -  opens Chrome profiles in batches of 3.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -15,6 +15,7 @@ PROBE_AFTER_SECONDS = 90   # 3.3: the last profile(s) of a batch have not answer
 PROBE_WAIT_SECONDS = 90    # 3.3: how long the test profile gets to answer (answers = the internet is fine, only the stuck profile is slow)
 NO_EXTENSION_KNOWN_SECONDS = 180  # profiles the start-up check already found WITHOUT the extension: do not hold the batch
 PROFILE_MAX_SECONDS = 45 * 60
+PROFILE_SILENT_SECONDS = 10 * 60  # 3.7: a profile that has said hello but sends NO ping for this long is dead or stuck (the first tab pings every second, at worst once a minute) -> left open, the batch goes on
 BATCH_MAX_SECONDS = 60 * 60
 PORT = 8765
 URL = "https://claude.ai/chats"  # 3.1: the first tab opens the chat list directly (before: /new + "View all")
@@ -149,6 +150,7 @@ class Handler(BaseHTTPRequestHandler):
                 reply = "ok"
             elif s and u.path == "/ping":
                 now = time.time()
+                s["last_ping"] = now  # 3.7: for the silence check in the batch loop
                 if s["finished"] and s["result"] == "no extension" and p in current_batch:
                     # very slow start: the extension answered after we gave up -> carry on
                     s["finished"] = False
@@ -479,6 +481,19 @@ def main():
                 for p in batch:
                     s = state[p]
                     wait_limit = NO_EXTENSION_KNOWN_SECONDS if p in known_missing else NO_EXTENSION_SECONDS
+                    if not s["finished"] and s["hello"] is not None:
+                        # 3.7: real log 2026-12-10: Profile 29 said hello, opened its chat tab and was never heard of again; the batch
+                        # waited ~56 min and 4 profiles were never opened. PROFILE_MAX_SECONDS was only checked when a ping ARRIVED,
+                        # so a silent profile was never timed out. Now the loop checks it, and also the silence itself.
+                        quiet = now - (s.get("last_ping") or s["hello"])
+                        if quiet > PROFILE_SILENT_SECONDS:
+                            s["finished"] = True
+                            s["result"] = "stuck"
+                            log(p, f"STUCK: no sign of life for {int(quiet)} s (no ping) - left open, the next batch goes on (if it answers later it counts as late)")
+                        elif now - s["hello"] > PROFILE_MAX_SECONDS:
+                            s["finished"] = True
+                            s["result"] = "stuck"
+                            log(p, f"STUCK: still not finished after {PROFILE_MAX_SECONDS // 60} min - left open, the next batch goes on")
                     if not s["finished"] and s["hello"] is None and now - s["launched"] > wait_limit:
                         s["finished"] = True
                         s["result"] = "no extension"
