@@ -79,10 +79,17 @@
   const LIMIT_ANY = [
     /out of (free )?messages.{0,60}?(until|resets?).{0,40}?\d/i,
     /(usage )?limit (reached|resets?)\s*(at|in)\s*\d/i,
+    // 3.5: three more real texts (owner's screenshots, 2026-12-09)
+    /(your )?free messages (return|reset).{0,40}?\d/i,
+    /you hit your .{0,20}limit.{0,80}?(resets?|return).{0,40}?\d/i,
+    /usage limit reached/i,
   ];
   const LIMIT_BANNER = [
     /^(you are |you're |you\u2019re |you have )?out of (free )?messages.{0,60}?(until|resets?).{0,40}?\d/i,
     /^(usage )?limit (reached|resets?)\s*(at|in)\s*\d/i,
+    /^(your )?free messages (return|reset).{0,40}?\d/i,
+    /^you hit your .{0,20}limit.{0,80}?(resets?|return).{0,40}?\d/i,
+    /^usage limit reached\.?$/i,
   ];
   const CHAT_TEXT = '[data-testid="user-message"], .font-claude-response, .font-claude-message, [data-is-streaming], pre, code, textarea, [contenteditable="true"]';
   let lastBannerScan = 0, lastBanner = null, ignoredLogged = 0, ignoredLast = 0;
@@ -153,20 +160,25 @@
     return null;
   }
   function limitContext(el) {
-    // 3.4: a button inside chat text / code / the typing box is never the limit bar's button
-    if (el.closest(CHAT_TEXT)) return null;
     let p = el.parentElement;
     for (let i = 1; i <= 12 && p && p !== document.body; i++, p = p.parentElement) {
       if (!shown(p)) continue;
-      let t = norm(p.innerText || p.textContent);
-      // 3.4: words that are only chat text (a chat that TALKS about the usage limit) do not count as the limit bar
-      for (const c of p.querySelectorAll(CHAT_TEXT)) {
-        const ct = norm(c.innerText || c.textContent);
-        if (ct) t = t.split(ct).join(" ");
-      }
+      const t = barText(p, el);
       if (MARKERS.some((m) => t.includes(m))) return t.length + i * 3;
     }
     return null;
+  }
+  // 3.5: the text of p WITHOUT chat text (a chat that only TALKS about the usage limit is not the limit bar). Text that sits in a
+  // chat-text element which also holds the button itself is kept (the paused bar may be inside the assistant message).
+  function barText(p, el) {
+    const parts = [];
+    const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const a = n.parentElement && n.parentElement.closest(CHAT_TEXT);
+      if (a && p.contains(a) && !a.contains(el)) continue;
+      parts.push(n.nodeValue);
+    }
+    return norm(parts.join(" "));
   }
   function actionButtons() {
     return [...document.querySelectorAll("button,[role='button'],a,input[type='button'],input[type='submit']")].filter(
@@ -202,7 +214,7 @@
     const items = [...document.querySelectorAll("button,[role='button'],a")]
       .filter((e) => /continue|try again|retry/i.test(e.textContent || ""))
       .slice(0, 6)
-      .map((e) => `${e.tagName.toLowerCase()} "${norm(e.textContent).slice(0, 40)}" shown=${shown(e)} disabled=${!!e.disabled || e.getAttribute("aria-disabled")}`);
+      .map((e) => `${e.tagName.toLowerCase()} "${norm(e.textContent).slice(0, 40)}" shown=${shown(e)} disabled=${!!e.disabled || e.getAttribute("aria-disabled")} ctx=${limitContext(e)}`);
     log("DIAG: limit text on the page but no clickable Continue found. Candidates: " + (items.join(" | ") || "none"));
   }
 
@@ -225,10 +237,11 @@
         if (walking) continue; // the walk clicks Continue itself, with the video timing
         if (Date.now() - lastContinueClick < 6000) continue;
         const b = findContinue();
-        if (b && (clickCount.get(b) || 0) >= 3) diagnose(); // 3.4: the same button was pressed 3 times and is still there: stop pressing it
+        const cc = b && clickCount.get(b);
+        if (cc && cc.n >= 3 && Date.now() - cc.at < 60000) diagnose(); // 3.4/3.5: pressed 3 times and still there: rest for 60 s, then try again
         else if (b) {
           lastContinueClick = Date.now();
-          clickCount.set(b, (clickCount.get(b) || 0) + 1);
+          clickCount.set(b, { n: cc && Date.now() - cc.at < 60000 ? cc.n + 1 : 1, at: Date.now() });
           press(b);
           log(`clicked "${actionName(b)}" (watcher) button text="${norm(b.textContent).slice(0, 40)}" aria="${norm(b.getAttribute("aria-label")).slice(0, 40)}" page=${location.pathname}`);
         } else diagnose();

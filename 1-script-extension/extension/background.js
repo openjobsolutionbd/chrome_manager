@@ -12,7 +12,10 @@ async function call(path) {
 // 3.3 (owner, 2026-12-09): the window the owner is working in must stay in front, everything else runs in the background.
 // MINIMIZE_NEW_WINDOWS: a window opened by launcher.py is minimized at once, and its chat tabs open without coming to the front.
 // Set it to false to get the old behaviour back (maximized window, first chat tab in front).
-const MINIMIZE_NEW_WINDOWS = true;
+// 3.5: default is now FALSE. The repo's own notes (2026-12-06, real logs) show that chat tabs that are NOT in front load slowly
+// (52 s) and gave 0 Continue clicks in 173 chats; a minimized window is the same situation or worse. Turn it on only after a real
+// test on 3 profiles shows Continue clicks still work (look for "Continue clicked" in launcher.log).
+const MINIMIZE_NEW_WINDOWS = false;
 // A window counts as "in use by the owner" while it is the focused window, or while the owner has clicked / typed / scrolled in
 // one of its claude.ai tabs within this time. Such a window is NOT closed at the limit.
 const USER_BUSY_MS = 10 * 60 * 1000;

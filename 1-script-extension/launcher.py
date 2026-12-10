@@ -1,4 +1,4 @@
-# launcher.py (v3.4)  -  opens Chrome profiles in batches of 3.
+# launcher.py (v3.5)  -  opens Chrome profiles in batches of 3.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -26,7 +26,7 @@ RAM_LIMIT_PERCENT = 80     # 3.0: PC memory (RAM) used at or above this -> do NO
 RAM_CHECK_SECONDS = 5      # 3.0: how often to look at the RAM while waiting
 RAM_LOG_SECONDS = 60       # 3.0: how often the waiting is written to the log
 CLOSE_OLD_CHROME = True    # 3.1: at start, close every Chrome that is already open (all profiles), then open the profiles fresh
-CLOSE_WAIT_SECONDS = 20    # 3.1: how long to wait for Chrome to close by itself before it is closed by force
+CLOSE_WAIT_SECONDS = 60    # 3.1: how long to wait for Chrome to close by itself before it is closed by force
 # 3.3: Chrome slows down windows that are covered or minimized (timers, priority). The first Chrome that starts decides this for
 # every profile, so these flags go on every launch; they only count when this launcher started Chrome (close_old_chrome ran first).
 CHROME_NO_SLOWDOWN = [
@@ -34,6 +34,7 @@ CHROME_NO_SLOWDOWN = [
     "--disable-backgrounding-occluded-windows",
     "--disable-renderer-backgrounding",
     "--disable-features=CalculateNativeWinOcclusion",
+    "--hide-crash-restore-bubble",  # 3.5: no "Restore pages? Chrome didn't shut down correctly" after a forced close
 ]
 # ------------------------------------------
 
@@ -397,6 +398,8 @@ def main():
                 if p != pre_launched:  # the test profile keeps its state (it may have answered already)
                     state[p] = {"hello": None, "finished": False, "result": None}
         t0 = time.time()
+        if [p for p in batch if p != pre_launched]:
+            wait_for_ram()  # 3.5: also for a batch that began with the test profile (before, its other profiles opened unchecked)
         for p in batch:
             if p == pre_launched:
                 continue  # already opened as a test
@@ -417,10 +420,16 @@ def main():
                 all_done = all(state[p]["finished"] for p in batch)
                 silent = [p for p in batch if not state[p]["finished"] and state[p]["hello"] is None and now - state[p]["launched"] > PROBE_AFTER_SECONDS]
                 others_ok = all(state[p]["finished"] or state[p]["hello"] is not None or p in silent for p in batch)
-            if not all_done and silent and remaining and not probe_done and others_ok and all(state[p]["finished"] for p in batch if p not in silent):
+            test_p = next((x for x in remaining if x not in known_missing), None)  # 3.5: a profile without the extension can never answer
+            ram_r = ram_percent() if silent else None
+            if (not all_done and silent and test_p and not probe_done and others_ok and len(silent) < len(batch)
+                    and all(state[p]["finished"] for p in batch if p not in silent)
+                    and (ram_r is None or ram_r < RAM_LIMIT_PERCENT)):
                 # 3.3 (owner): only the last profile(s) of this batch are silent. Open the FIRST profile of the next batch as a test.
+                # 3.5: never when ALL profiles of the batch are silent, never when the RAM is full, never a profile known to lack the extension.
                 probe_done = True
-                probe = remaining.pop(0)
+                remaining.remove(test_p)
+                probe = test_p
                 log("", f"{', '.join(silent)} silent for {PROBE_AFTER_SECONDS} s -> opening {probe} (first of the next batch) as a test: is it the internet or only this profile?")
                 with lock:
                     state[probe] = {"hello": None, "finished": False, "result": None}
@@ -433,7 +442,7 @@ def main():
                     log("", f"test profile {probe} answered after {time.time() - state[probe]['launched']:.0f} s -> internet is fine, {', '.join(silent)} is the slow one: leaving it open and going on")
                     with lock:
                         for p in silent:
-                            if not state[p]["finished"]:
+                            if not state[p]["finished"] and state[p]["hello"] is None:  # 3.5: one that answered meanwhile is NOT stuck
                                 state[p]["finished"] = True
                                 state[p]["result"] = "stuck"
                     break
@@ -457,8 +466,9 @@ def main():
             log("", f"left open without a proper finish: {', '.join(left)}")
         time.sleep(2)  # 2.6: was 5
     for p in results:
-        if state[p]["result"] == "late":  # 3.4: answered after its batch was closed
-            results[p] = "late"
+        # 3.4/3.5: a profile that answered after its batch was closed ("late"), and what became of it afterwards
+        if results[p] in ("stuck", "no extension", "late") and state[p]["result"] in ("late", "limit", "open"):
+            results[p] = state[p]["result"]
     summary = {}
     for r in results.values():
         summary[r] = summary.get(r, 0) + 1
