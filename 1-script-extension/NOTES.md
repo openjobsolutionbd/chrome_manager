@@ -68,7 +68,7 @@ Remove the old claude_background_continue extension (double clicks). Close Chrom
 - Profiles launched one after another (2 s apart), maximized, in front. Batches of 3 (owner, 2026-12-07; was 10), no rounds.
 - Limit message seen -> close that profile at once. No limit -> all clicks done, wait 2 s, then the NEXT batch starts and the profile STAYS OPEN (owner, 2026-12-08: he works in those profiles later; only the limit closes a profile; batches of 3 keep going).
 - No extension popup / log UI. All logs in ONE file (`launcher.log`) that the owner can show to Claude.
-- Send only changed files, not the whole zip. Final package name: ClaudeLimitCloser-vX.Y.zip.
+- (owner, 2026-12-10, final) No zip at all: push the changed files straight to the repo; the owner takes them from there.
 - Extension is installed by hand, once per profile (owner decided 2026-11-27). Do NOT build auto-loading from one folder.
 
 ## History of old problems (2026-11-27, ARCHIVE - mostly solved in 1.5-2.x; kept for the reasoning)
