@@ -1,4 +1,4 @@
-# launcher.py (v3.5)  -  opens Chrome profiles in batches of 3.
+# launcher.py (v3.6)  -  opens Chrome profiles in batches of 3.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -22,7 +22,9 @@ PROFILES = []              # empty = all profiles found in Chrome; or e.g. ["Def
 LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "launcher.log")
 LOG_KEEP_DAYS = 3          # 2.8: at every start, log lines older than this many days are deleted
 LOG_MAX_BYTES = 1_000_000  # 2.8: and the log is cut to its newest ~1 MB if it is still bigger
-RAM_LIMIT_PERCENT = 80     # 3.0: PC memory (RAM) used at or above this -> do NOT open the next batch, wait until it is below
+RAM_LIMIT_PERCENT = 70     # 3.0: PC memory (RAM) used at or above this -> do NOT open the next batch, wait until it is below (3.6: 80 -> 70, owner)
+CPU_LIMIT_PERCENT = 70     # 3.6 (owner): processor use (average of the last CPU_AVG_SECONDS) at or above this -> same waiting, so the PC does not get slow or hang
+CPU_AVG_SECONDS = 5        # 3.6: one short CPU spike must not stop the work, so the average of the last seconds counts
 RAM_CHECK_SECONDS = 5      # 3.0: how often to look at the RAM while waiting
 RAM_LOG_SECONDS = 60       # 3.0: how often the waiting is written to the log
 CLOSE_OLD_CHROME = True    # 3.1: at start, close every Chrome that is already open (all profiles), then open the profiles fresh
@@ -113,6 +115,15 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = parse_qs(u.query)
         p = (q.get("profile") or [""])[0]
+        if u.path == "/gate":
+            # 3.6: the extension asks before it opens chat tabs: "wait" while RAM or CPU is at its limit
+            body = b"wait" if load_busy()[0] else b"go"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         reply = "wait"
         with lock:
             s = state.get(p)
@@ -291,22 +302,76 @@ def ram_percent():
         return None
 
 
+_cpu_samples = []   # 3.6: last CPU readings (one per second)
+_cpu_prev = [None]
+
+
+def cpu_now():
+    """3.6: processor use since the last call, in percent (None if it cannot be read)."""
+    try:
+        if os.name == "nt":
+            import ctypes
+            from ctypes import wintypes
+            idle, kern, user = wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME()
+            if not ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kern), ctypes.byref(user)):
+                return None
+            f = lambda t: (t.dwHighDateTime << 32) | t.dwLowDateTime
+            cur = (f(idle), f(kern) + f(user))  # kernel time includes idle time
+        else:
+            with open("/proc/stat") as fh:
+                v = [int(x) for x in fh.readline().split()[1:]]
+            cur = (v[3] + (v[4] if len(v) > 4 else 0), sum(v[:8]))
+        prev, _cpu_prev[0] = _cpu_prev[0], cur
+        if prev is None or cur[1] <= prev[1]:
+            return None
+        return max(0.0, min(100.0, 100.0 * (1 - (cur[0] - prev[0]) / (cur[1] - prev[1]))))
+    except Exception:
+        return None
+
+
+def cpu_sampler():
+    """3.6: a background thread that reads the CPU once per second and keeps the last CPU_AVG_SECONDS readings."""
+    while True:
+        c = cpu_now()
+        if c is not None:
+            _cpu_samples.append(c)
+            del _cpu_samples[:-CPU_AVG_SECONDS]
+        time.sleep(1)
+
+
+def cpu_percent():
+    """3.6: average processor use of the last seconds (None until there are readings: then no waiting)."""
+    v = list(_cpu_samples)
+    return sum(v) / len(v) if v else None
+
+
+def load_busy():
+    """3.6: (busy, text). busy = RAM or CPU is at or above its limit (owner, 2026-12-10: 70 % each)."""
+    r, c = ram_percent(), cpu_percent()
+    why = []
+    if r is not None and r >= RAM_LIMIT_PERCENT:
+        why.append(f"RAM {r:.0f}% >= {RAM_LIMIT_PERCENT}%")
+    if c is not None and c >= CPU_LIMIT_PERCENT:
+        why.append(f"CPU {c:.0f}% >= {CPU_LIMIT_PERCENT}%")
+    return bool(why), ", ".join(why) or "ok"
+
+
 def wait_for_ram():
-    """3.0 (owner, 2026-12-08): while the RAM is at or above RAM_LIMIT_PERCENT the next batch is not opened.
-    The launcher keeps running (limit messages and pings of the open profiles are still handled) and goes on as
-    soon as the RAM is below the limit. Profiles that are already open are never touched."""
+    """3.0 (owner, 2026-12-08): while the PC is too busy the next batch is not opened. 3.6 (owner, 2026-12-10): RAM AND processor,
+    70 % each. The launcher keeps running (limit messages and pings of the open profiles are still handled) and goes on as
+    soon as both are below the limit. Profiles that are already open are never touched. (Name kept; it waits for RAM and CPU.)"""
     waited_since, last_log = None, 0
     while True:
-        r = ram_percent()
-        if r is None or r < RAM_LIMIT_PERCENT:
+        busy, why = load_busy()
+        if not busy:
             if waited_since is not None:
-                log("", f"RAM {r:.0f}% is below {RAM_LIMIT_PERCENT}% again - going on (waited {time.time() - waited_since:.0f} s)")
+                log("", f"the PC is not too busy any more ({why}) - going on (waited {time.time() - waited_since:.0f} s)")
             return
         now = time.time()
         if waited_since is None:
             waited_since = now
         if now - last_log >= RAM_LOG_SECONDS or last_log == 0:
-            log("", f"RAM {r:.0f}% is at or above {RAM_LIMIT_PERCENT}% - the next batch waits (close some open profiles to go on)")
+            log("", f"the PC is too busy ({why}) - the next batch waits (it goes on by itself when the load is lower)")
             last_log = now
         time.sleep(RAM_CHECK_SECONDS)
 
@@ -371,6 +436,7 @@ def main():
     except OSError:
         sys.exit(f"Port {PORT} is busy. Close the other launcher window first.")
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=cpu_sampler, daemon=True).start()  # 3.6: CPU readings for the 70 % limit
 
     trim_log()
     chrome = find_chrome()
@@ -421,12 +487,12 @@ def main():
                 silent = [p for p in batch if not state[p]["finished"] and state[p]["hello"] is None and now - state[p]["launched"] > PROBE_AFTER_SECONDS]
                 others_ok = all(state[p]["finished"] or state[p]["hello"] is not None or p in silent for p in batch)
             test_p = next((x for x in remaining if x not in known_missing), None)  # 3.5: a profile without the extension can never answer
-            ram_r = ram_percent() if silent else None
+            busy_now = load_busy()[0] if silent else False
             if (not all_done and silent and test_p and not probe_done and others_ok and len(silent) < len(batch)
                     and all(state[p]["finished"] for p in batch if p not in silent)
-                    and (ram_r is None or ram_r < RAM_LIMIT_PERCENT)):
+                    and not busy_now):
                 # 3.3 (owner): only the last profile(s) of this batch are silent. Open the FIRST profile of the next batch as a test.
-                # 3.5: never when ALL profiles of the batch are silent, never when the RAM is full, never a profile known to lack the extension.
+                # 3.5: never when ALL profiles of the batch are silent, never when the PC is too busy (RAM/CPU), never a profile known to lack the extension.
                 probe_done = True
                 remaining.remove(test_p)
                 probe = test_p

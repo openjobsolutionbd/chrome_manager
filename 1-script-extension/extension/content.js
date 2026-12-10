@@ -358,6 +358,15 @@
     for (let from = 0; from < urls.length; from += T.tabsAtOnce) {
       const group = urls.slice(from, from + T.tabsAtOnce);
       const upTo = from + group.length; // chats 1..upTo must be finished before the next group
+      // 3.6 (owner): while the PC is too busy (launcher.py says "wait": RAM or CPU at 70 %) no new chat tab is opened.
+      // The work goes on by itself when the load is lower. A limit message still ends the walk.
+      let gateLogged = false;
+      while ((await ask({ type: "gate" })) === "wait") {
+        if (!gateLogged) { gateLogged = true; log("PC is too busy (RAM/CPU limit) - waiting before opening the next chat tab"); }
+        if (limitShown()) return "limit";
+        await sleep(3000);
+      }
+      if (gateLogged) log("PC load is lower again - going on");
       const opened = await ask({ type: "openTabs", urls: group, activeFirst: true, profile: PROFILE || "manual" });
       if (opened !== group.length) return stop(`only ${opened || 0} of ${group.length} chat tabs could be opened (chats ${from + 1}-${upTo} of ${urls.length})`);
       openedChats = upTo;
