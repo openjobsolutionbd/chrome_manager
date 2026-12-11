@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Claude Limit Closer",
-  "version": "3.7",
+  "version": "3.8",
   "description": "Clicks Continue in paused Claude chats, and closes the Chrome window when the free limit reset time is shown.",
-  "permissions": ["storage"],
+  "permissions": ["storage", "alarms"],
   "host_permissions": ["https://claude.ai/*", "http://127.0.0.1:8765/*"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [

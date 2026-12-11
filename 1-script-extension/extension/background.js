@@ -9,6 +9,40 @@ async function call(path) {
   }
 }
 
+// 3.8 (owner): the extension reloads ITSELF when the files in its folder are newer than the running copy, so after new files are
+// copied into the folder nobody has to press the reload button (chrome://extensions) in every profile. Once a minute it reads
+// manifest.json from disk; a different version number than the running one means new files. It never reloads while a walk is
+// running (the first tab pings every second), and at most 3 times in 30 minutes (no endless loop). The very first time (to get
+// this feature in) the reload button still has to be pressed by hand once per profile.
+const SELFCHECK_IDLE_MS = 120 * 1000;     // no walk activity for this long = safe to reload
+const SELFCHECK_MAX_RELOADS = 3;          // per SELFCHECK_WINDOW_MS
+const SELFCHECK_WINDOW_MS = 30 * 60 * 1000;
+let lastPing = 0;                          // last time the first tab pinged (= a walk is running)
+async function selfCheck() {
+  try {
+    const running = chrome.runtime.getManifest().version;
+    const r = await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" });
+    const disk = (await r.json()).version;
+    if (!disk || disk === running) return "same";
+    if (Date.now() - lastPing < SELFCHECK_IDLE_MS) return "busy";
+    const got = await chrome.storage.local.get("selfReloads");
+    const now = Date.now();
+    const recent = (got.selfReloads || []).filter((t) => now - t < SELFCHECK_WINDOW_MS);
+    if (recent.length >= SELFCHECK_MAX_RELOADS) return "limit";
+    recent.push(now);
+    await chrome.storage.local.set({ selfReloads: recent });
+    await Promise.race([call(`/log?profile=&msg=${encodeURIComponent(`extension files on disk are v${disk}, running v${running} -> reloading itself`)}`), new Promise((res) => setTimeout(res, 500))]);
+    chrome.runtime.reload();
+    return "reloading";
+  } catch (e) {
+    return "error";
+  }
+}
+try {
+  chrome.alarms.create("clc-selfcheck", { periodInMinutes: 1 });
+  chrome.alarms.onAlarm.addListener((a) => { if (a.name === "clc-selfcheck") selfCheck(); });
+} catch (e) {}
+
 // 3.3 (owner, 2026-12-09): the window the owner is working in must stay in front, everything else runs in the background.
 // MINIMIZE_NEW_WINDOWS: a window opened by launcher.py is minimized at once, and its chat tabs open without coming to the front.
 // Set it to false to get the old behaviour back (maximized window, first chat tab in front).
@@ -91,6 +125,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return;
   }
   if (msg.type === "ping") {
+    lastPing = Date.now();
     // 2.9: launcher.py never says "close" any more. A profile is closed only by the limit message (above).
     const tabId = sender.tab && sender.tab.id, tabWin = sender.tab && sender.tab.windowId;
     call(`/ping?profile=${q(msg.profile)}&done=${msg.done ? 1 : 0}&status=${q(msg.status)}`).then(async (reply) => {
