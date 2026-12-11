@@ -10,7 +10,7 @@ Written 2026-12-07 at the owner's request. Short entry point only: **NOTES.md is
 ## 2. First steps in every session
 1. `git clone --depth 1 https://github.com/openjobsolutionbd/chrome_manager` (one clone, long timeout), then read `NOTES.md`, then the NOTES.md of the section you will change.
 2. Work on `work/<topic>`. Version bump = launcher.py header, `extension/manifest.json`, README, CHANGELOG, NOTES, VERSION.md, root README/NOTES and the CI check `.github/workflows/validate-independent-versions.yml`, all in one commit.
-3. Merge only when the owner says so. Report exactly: `✅মার্জ (PR #N)`. A merged branch is deleted automatically (`auto-delete-merged-branch.yml`).
+3. (owner, 2026-12-11, final) Do NOT ask "shall I merge?". When the work is finished and checked (CI green, branch head = local head, see the merging checklist below), merge it yourself right away; if a problem shows up later, the owner will say. Report exactly: `✅মার্জ (PR #N)`. A merged branch is deleted automatically (`auto-delete-merged-branch.yml`).
 4. After any section 1 change, do NOT send a zip (owner, 2026-12-10, final: zips cost him too many Claude tokens). Push the changed files straight to the repo; he takes them from the repo (PC and his Drive folder `1-script-extension`; Claude cannot overwrite Drive files). Tell him to reload the extension in every profile. He confirms the running version in `launcher.log` (`walk started (extension vX.Y)`).
 
 ## 3. Environment facts learned (cloud session)
@@ -39,4 +39,4 @@ Written 2026-12-07 at the owner's request. Short entry point only: **NOTES.md is
 - Section 2: do NOT touch the Enter-key behavior without the owner's approval.
 
 ## 6. Paste-ready first message for a new chat
-> chrome_manager রিপো (openjobsolutionbd/chrome_manager) নিয়ে কাজ। আগে রিপো ক্লোন করে BOOTSTRAP.md ও NOTES.md পড়ো, তারপর আমার নতুন লগ বা নির্দেশ অনুযায়ী কাজ করো। সহজ বাংলায় বলো, একবারে একটার বেশি প্রশ্ন কোরো না, আমার হয়ে সিদ্ধান্ত নাও। আমি "মার্জ করো" বললে তবেই মার্জ করবে।
+> chrome_manager রিপো (openjobsolutionbd/chrome_manager) নিয়ে কাজ। আগে রিপো ক্লোন করে BOOTSTRAP.md ও NOTES.md পড়ো, তারপর আমার নতুন লগ বা নির্দেশ অনুযায়ী কাজ করো। সহজ বাংলায় বলো, একবারে একটার বেশি প্রশ্ন কোরো না, আমার হয়ে সিদ্ধান্ত নাও। কাজ শেষ ও যাচাই হলে নিজেই মার্জ করবে, আমাকে জিজ্ঞেস করবে না।
