@@ -100,8 +100,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       try {
         const tabs = await chrome.tabs.query({ windowId: tabWin });
         if (tabs.length > 1) {
+          // 3.7: the log line now says WHICH page was closed and how many tabs are left (log 2026-12-10 showed 6-7 of these lines
+          // in one second for one profile; only ONE tab, the chat list, should ever be closed). Only the path is logged, never the address after #.
+          let where = "?";
+          try { where = new URL(sender.tab.url).pathname; } catch (e) {}
           await chrome.tabs.remove(tabId);
-          call(`/log?profile=${q(msg.profile)}&msg=${q("first tab (chat list) closed; the chat tabs stay open")}`);
+          call(`/log?profile=${q(msg.profile)}&msg=${q(`first tab (chat list) closed (page ${where}, ${tabs.length - 1} tab(s) left); the chat tabs stay open`)}`);
         }
       } catch (e) {}
     });
