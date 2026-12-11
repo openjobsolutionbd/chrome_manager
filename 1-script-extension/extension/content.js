@@ -249,7 +249,7 @@
     }
   })();
 
-  // ---------- tell launcher.py we are alive; it may say "close" ----------
+  // ---------- helper: wait (checking every 300 ms) until fn() gives a value, or ms has passed ----------
   async function waitFor(fn, ms) {
     const end = Date.now() + ms;
     while (Date.now() < end) {
@@ -260,6 +260,7 @@
     return null;
   }
 
+  // ---------- tell launcher.py we are alive (a ping every second) ----------
   // only the first tab pings: the chat tabs report to it through background.js
   if (PROFILE && !JOB) {
     (async () => {
@@ -268,7 +269,7 @@
         // 3.1: closeMe = the walk finished fine and opened chat tabs: when launcher.py has counted this profile as finished,
         // background.js closes THIS first tab only (the chat tabs stay). Never when something went wrong, never the last tab.
         send({ type: "ping", profile: PROFILE, done: walkDone, status: walkStatus, closeMe: walkDone && walkStatus === "ok" && openedChats > 0 });
-        await sleep(1000); // 2.6: 2 s -> 1 s, so "close" reaches the window sooner
+        await sleep(1000); // 2.6: 2 s -> 1 s, so a "finished" answer reaches the first tab sooner (since 2.9 launcher.py never says "close")
       }
     })();
   }
