@@ -25,6 +25,7 @@
 chrome_manager/
 ├── README.md
 ├── NOTES.md
+├── BOOTSTRAP.md
 ├── .gitignore
 ├── 1-script-extension/
 │   ├── README.md
@@ -33,6 +34,7 @@ chrome_manager/
 │   ├── VERSION.md
 │   ├── launcher.py
 │   ├── launcher.bat
+│   ├── launcher.log
 │   └── extension/
 │       ├── manifest.json
 │       ├── background.js
@@ -64,7 +66,7 @@ chrome_manager/
 ~~~
 
 ## Version discipline
-- Section 1-এর Script/Launcher version এবং Extension manifest version আলাদা করে track হবে; এক নম্বর দিয়ে অন্যটি বোঝানো যাবে না।
+- Section 1-এর Script/Launcher version এবং Extension manifest version সবসময় একই নম্বর থাকবে (মালিকের সিদ্ধান্ত, ২০২৬-১২-০৬; ২.০ থেকে); দুটোই একসাথে বদলাতে হবে।
 - Section 2/3/4-এ Chrome_Opener.py-এর TOOLKIT_VERSION ওই folder-এর Script version।
 - প্রতিটি section-এর README.md, CHANGELOG.md, NOTES.md, VERSION.md এবং এই root version table একই release state দেখাবে।
 - Runtime ব্যক্তিগত files (activity_log.txt, profile_state.json, report.txt, launcher.log) commit করা যাবে না। একমাত্র ব্যতিক্রম: মালিকের নির্দেশে `1-script-extension/launcher.log` রিপোতে থাকে।
