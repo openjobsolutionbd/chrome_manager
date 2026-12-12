@@ -1,4 +1,4 @@
-# launcher.py (v3.16)  -  opens Chrome profiles in batches of 3.
+# launcher.py (v3.17)  -  opens Chrome profiles in batches of 3.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -609,6 +609,8 @@ class WinApi:
         u.AttachThreadInput.argtypes = [ctypes.c_uint, ctypes.c_uint, ctypes.c_int]
         u.GetClassNameW.argtypes = [P, ctypes.c_wchar_p, ctypes.c_int]
         u.GetWindowRect.argtypes = [P, P]
+        u.keybd_event.argtypes = [ctypes.c_ubyte, ctypes.c_ubyte, ctypes.c_uint, P]
+        u.SwitchToThisWindow.argtypes = [P, ctypes.c_int]
         self.ENUM = ctypes.WINFUNCTYPE(ctypes.c_bool, P, P)
 
     def foreground(self):
@@ -652,7 +654,32 @@ class WinApi:
         finally:
             if attached:
                 u.AttachThreadInput(cur, fg_tid, 0)
+        if u.GetForegroundWindow() == h:
+            return True
+        # 3.17: Windows' "foreground lock" refused (real logs 2026-12-12: "Windows refused" on most first windows of a run, and those
+        # windows then stayed in front). The usual remedy: tap the Alt key, then ask again; last resort SwitchToThisWindow.
+        try:
+            u.keybd_event(0x12, 0, 0, None)
+            u.keybd_event(0x12, 0, 2, None)
+            u.SetForegroundWindow(h)
+        except Exception:
+            pass
+        if u.GetForegroundWindow() == h:
+            return True
+        try:
+            u.SwitchToThisWindow(h, True)
+        except Exception:
+            pass
         return u.GetForegroundWindow() == h
+
+    def describe(self, h):
+        """window class name only (no title): for the log line when Windows refuses"""
+        try:
+            buf = self.c.create_unicode_buffer(64)
+            self.u.GetClassNameW(h, buf, 64)
+            return buf.value or "?"
+        except Exception:
+            return "?"
 
 
 class FocusGuard:
@@ -680,7 +707,11 @@ class FocusGuard:
             ok = api.give_back(self.owner_fg)
             if now - self.last_log > 1:
                 self.last_log = now
-                self.log("", "focus guard: a new Chrome window took the front -> the window you were working in was brought back" + ("" if ok else " (Windows refused, will try again)"))
+                why = ""
+                if not ok:
+                    d = getattr(api, "describe", None)
+                    why = " (Windows refused, will try again" + (f"; back to a '{d(self.owner_fg)}' window, now in front '{d(fg)}'" if d else "") + ")"
+                self.log("", "focus guard: a new Chrome window took the front -> the window you were working in was brought back" + why)
             return ok
         return False
 
