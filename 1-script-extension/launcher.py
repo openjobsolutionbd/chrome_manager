@@ -1,4 +1,4 @@
-# launcher.py (v3.8)  -  opens Chrome profiles in batches of 3.
+# launcher.py (v3.9)  -  opens Chrome profiles in batches of 3.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -28,6 +28,9 @@ CPU_LIMIT_PERCENT = 70     # 3.6 (owner): processor use (average of the last CPU
 CPU_AVG_SECONDS = 5        # 3.6: one short CPU spike must not stop the work, so the average of the last seconds counts
 RAM_CHECK_SECONDS = 5      # 3.0: how often to look at the RAM while waiting
 RAM_LOG_SECONDS = 60       # 3.0: how often the waiting is written to the log
+FOCUS_GUARD = True         # 3.9 (owner): a Chrome window opened by this launcher must not take the front from the window you are working in (Windows only; set False to switch off)
+FOCUS_GUARD_SECONDS = 15   # 3.9: after a launch the guard watches this long for the new window grabbing the front
+FOCUS_GUARD_FIRST = 6      # 3.9: ... and only a window that is less than this many seconds old counts as "just opened"
 CLOSE_OLD_CHROME = True    # 3.1: at start, close every Chrome that is already open (all profiles), then open the profiles fresh
 CLOSE_WAIT_SECONDS = 60    # 3.1: how long to wait for Chrome to close by itself before it is closed by force
 # 3.3: Chrome slows down windows that are covered or minimized (timers, priority). The first Chrome that starts decides this for
@@ -421,7 +424,123 @@ def close_old_chrome():
         log("", f"PROBLEM: could not close the old Chrome: {e}")
 
 
+# ---------------- 3.9: focus guard (Windows only) ----------------
+# Opening a profile makes its new Chrome window jump to the front, in the middle of what the owner is typing. This watcher thread
+# looks at the front window ten times a second. When a NEW big Chrome window (born after a launch) takes the front, the window that
+# was in front before is brought back. The new window stays behind it, NOT minimized (a covered window keeps running well because of
+# the CHROME_NO_SLOWDOWN flags). It never touches a window the owner opened himself or clicked later, and it never crashes the launcher.
+focus_guard_until = 0.0
+
+
+class WinApi:
+    def __init__(self):
+        import ctypes
+        self.c = ctypes
+        self.u = ctypes.windll.user32
+        self.k = ctypes.windll.kernel32
+        P = ctypes.c_void_p
+        u = self.u
+        u.GetForegroundWindow.restype = P
+        u.GetForegroundWindow.argtypes = []
+        for name in ("IsWindow", "IsWindowVisible", "IsIconic", "SetForegroundWindow"):
+            getattr(u, name).argtypes = [P]
+        u.GetWindowThreadProcessId.argtypes = [P, P]
+        u.AttachThreadInput.argtypes = [ctypes.c_uint, ctypes.c_uint, ctypes.c_int]
+        u.GetClassNameW.argtypes = [P, ctypes.c_wchar_p, ctypes.c_int]
+        u.GetWindowRect.argtypes = [P, P]
+        self.ENUM = ctypes.WINFUNCTYPE(ctypes.c_bool, P, P)
+
+    def foreground(self):
+        return self.u.GetForegroundWindow() or 0
+
+    def chrome_windows(self):
+        """visible, big Chrome top-level windows: {hwnd: True}"""
+        c, u, found = self.c, self.u, {}
+
+        def cb(h, _):
+            try:
+                if not u.IsWindowVisible(h):
+                    return True
+                buf = c.create_unicode_buffer(64)
+                u.GetClassNameW(h, buf, 64)
+                if buf.value != "Chrome_WidgetWin_1":
+                    return True
+                r = (c.c_long * 4)()
+                u.GetWindowRect(h, c.byref(r))
+                if (r[2] - r[0]) >= 400 and (r[3] - r[1]) >= 300:  # menus, tooltips and pop-ups are small
+                    found[h] = True
+            except Exception:
+                pass
+            return True
+
+        u.EnumWindows(self.ENUM(cb), 0)
+        return found
+
+    def usable(self, h):
+        u = self.u
+        return bool(h) and bool(u.IsWindow(h)) and bool(u.IsWindowVisible(h)) and not u.IsIconic(h)
+
+    def give_back(self, h):
+        u, k = self.u, self.k
+        fg = u.GetForegroundWindow()
+        cur = k.GetCurrentThreadId()
+        fg_tid = u.GetWindowThreadProcessId(fg, None) if fg else 0
+        attached = bool(fg_tid) and fg_tid != cur and u.AttachThreadInput(cur, fg_tid, 1)
+        try:
+            u.SetForegroundWindow(h)
+        finally:
+            if attached:
+                u.AttachThreadInput(cur, fg_tid, 0)
+        return u.GetForegroundWindow() == h
+
+
+class FocusGuard:
+    def __init__(self, api, logger):
+        self.api = api
+        self.log = logger
+        self.known = set(api.chrome_windows())  # windows that existed before: never "new"
+        self.born = {}                          # new window -> time first seen
+        self.owner_fg = 0                       # the window the owner was in before
+        self.last_log = 0.0
+
+    def tick(self, now, guard_until):
+        api = self.api
+        fg = api.foreground()
+        cur = set(api.chrome_windows())
+        if now < guard_until:
+            for h in cur - self.known:
+                self.born[h] = now
+        self.known |= cur
+        just_opened = fg in self.born and now - self.born[fg] < FOCUS_GUARD_FIRST
+        if fg and not just_opened:
+            self.owner_fg = fg
+            return False
+        if just_opened and self.owner_fg and self.owner_fg != fg and api.usable(self.owner_fg):
+            ok = api.give_back(self.owner_fg)
+            if now - self.last_log > 1:
+                self.last_log = now
+                self.log("", "focus guard: a new Chrome window took the front -> the window you were working in was brought back" + ("" if ok else " (Windows refused, will try again)"))
+            return ok
+        return False
+
+
+def focus_guard_loop():
+    try:
+        guard = FocusGuard(WinApi(), log)
+    except Exception as e:
+        log("", f"focus guard could not start: {e}")
+        return
+    while True:
+        try:
+            guard.tick(time.time(), focus_guard_until)
+        except Exception:
+            pass
+        time.sleep(0.1)
+
+
 def launch(chrome, p):
+    global focus_guard_until
+    focus_guard_until = time.time() + FOCUS_GUARD_SECONDS
     subprocess.Popen([
         chrome,
         f"--profile-directory={p}",
@@ -439,6 +558,8 @@ def main():
         sys.exit(f"Port {PORT} is busy. Close the other launcher window first.")
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=cpu_sampler, daemon=True).start()  # 3.6: CPU readings for the 70 % limit
+    if FOCUS_GUARD and os.name == "nt":
+        threading.Thread(target=focus_guard_loop, daemon=True).start()  # 3.9: new windows must not steal the front
 
     trim_log()
     chrome = find_chrome()

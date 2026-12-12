@@ -54,6 +54,18 @@ const MINIMIZE_NEW_WINDOWS = false;
 // one of its claude.ai tabs within this time. Such a window is NOT closed at the limit.
 const USER_BUSY_MS = 10 * 60 * 1000;
 
+// 3.9 (owner): stillness. While the owner has clicked / typed / scrolled in a window within this time, nothing of ours may change
+// that window: no new chat tab comes to the front of his tab, and the window is not maximized again.
+const OWNER_QUIET_MS = 60 * 1000;
+async function ownerTypedRecently(winId) {
+  try {
+    const u = (await chrome.storage.session.get("userAt")).userAt || {};
+    return Date.now() - (u[winId] || 0) < OWNER_QUIET_MS;
+  } catch (e) {
+    return false;
+  }
+}
+
 // windows of this profile the owner is using right now
 async function busyWindows() {
   const wins = await chrome.windows.getAll();
@@ -88,8 +100,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   // 3.3: was "maximize". The new window goes to the background (minimized) so the window the owner works in stays in front.
   if (msg.type === "background" && winId != null) {
-    if (MINIMIZE_NEW_WINDOWS) chrome.windows.update(winId, { state: "minimized" }).catch(() => {});
-    else chrome.windows.update(winId, { state: "maximized" }).catch(() => {});
+    (async () => {
+      try {
+        if (MINIMIZE_NEW_WINDOWS) {
+          await chrome.windows.update(winId, { state: "minimized" });
+          return;
+        }
+        // 3.9: launcher.py already starts Chrome maximized; maximizing again can pull the window to the front. Only when needed,
+        // and never in a window the owner is working in.
+        if (await ownerTypedRecently(winId)) return;
+        const w = await chrome.windows.get(winId);
+        if (w.state !== "maximized") await chrome.windows.update(winId, { state: "maximized" });
+      } catch (e) {}
+    })();
     return;
   }
   // 3.3: the owner clicked / typed / scrolled in a claude.ai tab of this window (real input only, content.js checks isTrusted)
@@ -149,18 +172,23 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // open the given chats, each in its own tab. activeFirst: the first of them comes to the front
   // (a tab in front loads much faster than one in the background). 3.3: not while MINIMIZE_NEW_WINDOWS is on.
   if (msg.type === "openTabs" && winId != null) {
-    Promise.all(
-      msg.urls.map((url, i) =>
-        chrome.tabs.create({ windowId: winId, url, active: !MINIMIZE_NEW_WINDOWS && !!msg.activeFirst && i === 0 }).then(
-          () => 1,
-          (e) => {
-            // 2.7: the reason used to be thrown away, so the log only said "0 of N chat tabs could be opened"
-            call(`/log?profile=${q(msg.profile)}&msg=${q("could not open a chat tab: " + ((e && e.message) || e))}`);
-            return 0;
-          }
+    (async () => {
+      // 3.9: if the owner is working in this window right now, the new chat tabs open in the background (not in front of his tab)
+      const front = !MINIMIZE_NEW_WINDOWS && !!msg.activeFirst && !(await ownerTypedRecently(winId));
+      const r = await Promise.all(
+        msg.urls.map((url, i) =>
+          chrome.tabs.create({ windowId: winId, url, active: front && i === 0 }).then(
+            () => 1,
+            (e) => {
+              // 2.7: the reason used to be thrown away, so the log only said "0 of N chat tabs could be opened"
+              call(`/log?profile=${q(msg.profile)}&msg=${q("could not open a chat tab: " + ((e && e.message) || e))}`);
+              return 0;
+            }
+          )
         )
-      )
-    ).then((r) => sendResponse(r.reduce((a, b) => a + b, 0)));
+      );
+      sendResponse(r.reduce((a, b) => a + b, 0));
+    })();
     return true;
   }
   // one key per chat tab, so tabs finishing at the same moment do not overwrite each other
