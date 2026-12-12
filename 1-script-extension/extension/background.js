@@ -65,7 +65,7 @@ try {
 // test on 3 profiles shows Continue clicks still work (look for "Continue clicked" in launcher.log).
 const MINIMIZE_NEW_WINDOWS = false;
 // A window counts as "in use by the owner" while it is the focused window, or while the owner has clicked / typed / scrolled in
-// one of its claude.ai tabs within this time. Such a window is NOT closed at the limit.
+// one of its claude.ai tabs within this time. (3.13: no longer protects a window from the limit close; it still keeps the 3.11 page re-arm away from such a window.)
 const USER_BUSY_MS = 10 * 60 * 1000;
 
 // 3.9 (owner): stillness. While the owner has clicked / typed / scrolled in a window within this time, nothing of ours may change
