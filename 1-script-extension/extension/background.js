@@ -66,6 +66,15 @@ async function ownerTypedRecently(winId) {
   }
 }
 
+// 3.10: the window that has the keyboard focus is the one the owner is in (he may be only reading, no typing)
+async function windowFocused(winId) {
+  try {
+    return !!(await chrome.windows.get(winId)).focused;
+  } catch (e) {
+    return false;
+  }
+}
+
 // windows of this profile the owner is using right now
 async function busyWindows() {
   const wins = await chrome.windows.getAll();
@@ -110,10 +119,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         // and never in a window the owner is working in.
         if (await ownerTypedRecently(winId)) return;
         const w = await chrome.windows.get(winId);
+        if (w.focused) return; // 3.10: the owner is in this window: do not resize it under his hands
         if (w.state !== "maximized") await chrome.windows.update(winId, { state: "maximized" });
       } catch (e) {}
     })();
     return;
+  }
+  // 3.10: only for the log: is this tab's window in front, is the tab itself in front? (evidence that background work works)
+  if (msg.type === "frontState" && winId != null) {
+    chrome.windows.get(winId).then(
+      (w) => sendResponse({ win: !!w.focused, state: w.state, tab: !!(sender.tab && sender.tab.active) }),
+      () => sendResponse(null)
+    );
+    return true;
   }
   // 3.3: the owner clicked / typed / scrolled in a claude.ai tab of this window (real input only, content.js checks isTrusted)
   if (msg.type === "userActive" && winId != null) {
@@ -173,8 +191,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // (a tab in front loads much faster than one in the background). 3.3: not while MINIMIZE_NEW_WINDOWS is on.
   if (msg.type === "openTabs" && winId != null) {
     (async () => {
-      // 3.9: if the owner is working in this window right now, the new chat tabs open in the background (not in front of his tab)
-      const front = !MINIMIZE_NEW_WINDOWS && !!msg.activeFirst && !(await ownerTypedRecently(winId));
+      // 3.9/3.10: if the owner is working in this window right now (typed in the last minute, or the window has the focus), the new chat tabs
+      // open in the background (not in front of his tab)
+      const front = !MINIMIZE_NEW_WINDOWS && !!msg.activeFirst && !(await ownerTypedRecently(winId)) && !(await windowFocused(winId));
       const r = await Promise.all(
         msg.urls.map((url, i) =>
           chrome.tabs.create({ windowId: winId, url, active: front && i === 0 }).then(

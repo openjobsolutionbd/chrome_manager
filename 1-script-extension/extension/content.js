@@ -47,6 +47,12 @@
     }
   };
   const log = (msg) => send({ type: "log", profile: PROFILE || "manual", msg });
+  // 3.10: where this tab is right now, for the log: "front" = in front of everything / in front inside its window; "behind" = covered
+  // or a hidden tab. Lets the owner and Claude see whether the work in the background really works (load times, clicks).
+  const frontInfo = async () => {
+    const s = await ask({ type: "frontState" });
+    return s ? ` [window ${s.win ? "in front" : s.state === "minimized" ? "minimized" : "behind"}, tab ${s.tab ? "in front" : "hidden"}]` : "";
+  };
 
   let lastContinueClick = 0;
   const clickCount = new WeakMap(); // 3.4: how often the watcher pressed each button
@@ -243,7 +249,7 @@
           lastContinueClick = Date.now();
           clickCount.set(b, { n: cc && Date.now() - cc.at < 60000 ? cc.n + 1 : 1, at: Date.now() });
           press(b);
-          log(`clicked "${actionName(b)}" (watcher) button text="${norm(b.textContent).slice(0, 40)}" aria="${norm(b.getAttribute("aria-label")).slice(0, 40)}" page=${location.pathname}`);
+          log(`clicked "${actionName(b)}" (watcher) button text="${norm(b.textContent).slice(0, 40)}" aria="${norm(b.getAttribute("aria-label")).slice(0, 40)}" page=${location.pathname}${await frontInfo()}`);
         } else diagnose();
       } catch (e) {}
     }
@@ -409,7 +415,7 @@
       const loaded = document.readyState === "complete" && Date.now() - changedAt >= T.stableMs && (titleOk || Date.now() - t0 > T.loadNoTitle);
       if (loaded && !loadedAt) {
         loadedAt = Date.now();
-        log(`${tag}: loaded after ${Math.round((loadedAt - t0) / 1000)} s`);
+        log(`${tag}: loaded after ${Math.round((loadedAt - t0) / 1000)} s${await frontInfo()}`);
       }
       if (loadedAt) {
         // 2.6: a Continue button only counts inside the paused / limit bar. If the loaded chat shows no such
