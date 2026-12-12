@@ -1,4 +1,4 @@
-# launcher.py (v3.10)  -  opens Chrome profiles in batches of 3.
+# launcher.py (v3.11)  -  opens Chrome profiles in batches of 3.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -29,7 +29,7 @@ CPU_AVG_SECONDS = 5        # 3.6: one short CPU spike must not stop the work, so
 RAM_CHECK_SECONDS = 5      # 3.0: how often to look at the RAM while waiting
 RAM_LOG_SECONDS = 60       # 3.0: how often the waiting is written to the log
 FOCUS_GUARD = True         # 3.9 (owner): a Chrome window opened by this launcher must not take the front from the window you are working in (Windows only; set False to switch off)
-FOCUS_GUARD_SECONDS = 15   # 3.9: after a launch the guard watches this long for the new window grabbing the front
+FOCUS_GUARD_SECONDS = 30   # 3.9: after a launch the guard watches this long for the new window grabbing the front
 FOCUS_GUARD_FIRST = 6      # 3.9: ... and only a window that is less than this many seconds old counts as "just opened"
 CLOSE_OLD_CHROME = True    # 3.1: at start, close every Chrome that is already open (all profiles), then open the profiles fresh
 CLOSE_WAIT_SECONDS = 60    # 3.1: how long to wait for Chrome to close by itself before it is closed by force

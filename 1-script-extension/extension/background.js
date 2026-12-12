@@ -38,6 +38,20 @@ async function selfCheck() {
     return "error";
   }
 }
+// 3.11: after ANY reload of the extension (self-reload or the owner's reload button) the claude.ai tabs that were open before still run the
+// OLD content script, which is dead ("Extension context invalidated"): no Continue clicks, no close at the limit. A page reload gives them
+// the new script. Only tabs of windows the owner is NOT using (not focused, no input for 10 minutes) are reloaded, because a reload can
+// lose an unsent message. A chat tab opened by the walk keeps its #job address and only re-checks its chat once more (harmless).
+try {
+  chrome.runtime.onInstalled.addListener(async (d) => {
+    if (!d || d.reason !== "update") return;
+    try {
+      const busy = new Set(await busyWindows());
+      const tabs = await chrome.tabs.query({ url: "https://claude.ai/chat/*" });
+      for (const t of tabs) if (!busy.has(t.windowId)) chrome.tabs.reload(t.id).catch(() => {});
+    } catch (e) {}
+  });
+} catch (e) {}
 try {
   chrome.alarms.create("clc-selfcheck", { periodInMinutes: 1 });
   chrome.alarms.onAlarm.addListener((a) => { if (a.name === "clc-selfcheck") selfCheck(); });
