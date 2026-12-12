@@ -15,7 +15,7 @@ cases = [
     ("You are out of free messages until Sunday at 3:00 AM", "2026-12-13 03:00"),
     ("You are out of free messages until Saturday at 3:00 PM", "2026-12-19 15:00"),
     ("Limit resets in 2 hours 30 minutes", "2026-12-12 18:00"),
-    ("Usage limit reached", None), ("until 2", None), ("It resets at 2", None), ("until 13:75", None), ("until 13:00 pm", None),
+    ("Usage limit reached", None), ("the format 5:00 pm", None), ("until 2", None), ("It resets at 2", None), ("until 13:75", None), ("until 13:00 pm", None),
 ]
 for text, want in cases:
     got = L.parse_reset(text, now)
@@ -25,7 +25,7 @@ print("reset time parser: OK")
 
 # ---- 2. plan + re-open: limit -> opened again after (reset + extra) -> still limit -> retry -> finishes ----
 L.LOG_FILE = os.path.join(tempfile.mkdtemp(), "sim.log")
-L.PORT = 18766; L.LAUNCH_GAP = 0; L.WAIT_AFTER_CLICKS = 1
+L.PORT = 18766; L.STAY_ALIVE_AFTER_FINISH = False; L.LAUNCH_GAP = 0; L.WAIT_AFTER_CLICKS = 1
 L.RESET_EXTRA_SECONDS = 3; L.RESET_RETRY_SECONDS = 3
 L.find_chrome = lambda: "fake"; L.find_profiles = lambda: ["A", "B"]
 L.close_old_chrome = lambda: None; L.check_extensions = lambda ps: False
@@ -62,3 +62,19 @@ assert log.count("will be opened again") == 2, log
 assert "opened again after the limit reset" in log and "GIVING UP" not in log, log
 assert opens["A"][1] - opens["A"][0] >= 3, "must wait for reset + extra"
 print(f"re-open after reset: OK ({took:.0f} s)")
+
+# ---- 3. the limit on tries, and a reset time that lies far in the past is read as the next day ----
+L.reset_due.clear(); L.RESET_MAX_TRIES = 2
+L.parse_reset = lambda text, n: None
+L.schedule_reset("X", "usage limit reached")
+assert L.reset_due["X"]["tries"] == 0
+L.reset_due["X"]["reopened_at"] = 1       # opened again, still at the limit
+L.schedule_reset("X", "usage limit reached")
+assert L.reset_due["X"]["tries"] == 1
+L.reset_due["X"]["reopened_at"] = 1
+L.schedule_reset("X", "usage limit reached")
+assert "X" not in L.reset_due and "GIVING UP" in open(L.LOG_FILE).read(), "gives up after RESET_MAX_TRIES re-openings (here 2)"
+L.parse_reset = lambda text, n: n - timedelta(hours=10)
+L.schedule_reset("Y", "x")
+assert 13.9 * 3600 < L.reset_due["Y"]["at"] - time.time() < 14.2 * 3600, "10 h in the past = next day"
+print("tries limit + day rollover: OK")
