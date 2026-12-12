@@ -1,4 +1,4 @@
-# launcher.py (v3.13)  -  opens Chrome profiles in batches of 3.
+# launcher.py (v3.14)  -  opens Chrome profiles in batches of 3.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -810,9 +810,13 @@ def main():
         log("", f"CHECK these profiles (see the lines above): {', '.join(bad)}")
     # 3.13 (owner): stay alive while profiles wait for their limit reset; they are opened again by reset_loop
     last_note = 0
+    last_trim = time.time()
     while True:
         with lock:
             pending = sorted((e["at"], p) for p, e in reset_due.items())
+            if time.time() - last_trim >= 3600:  # 3.14 (owner): a launcher that waits for resets for hours keeps its log small too (before: only at start-up)
+                last_trim = time.time()
+                trim_log()
         if not pending:
             break
         if time.time() - last_note >= 600:
