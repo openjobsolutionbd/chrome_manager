@@ -269,6 +269,8 @@
   // ---------- tell launcher.py we are alive (a ping every second) ----------
   // only the first tab pings: the chat tabs report to it through background.js
   if (PROFILE && !JOB) {
+    // 3.12: Chrome can freeze a hidden tab; if it wakes up again, say so in the log (a frozen first tab sends no pings)
+    document.addEventListener("resume", () => log("this first tab had been frozen by Chrome and woke up again"));
     (async () => {
       // no waiting for the page to load: a slow page must not look like a missing extension
       for (;;) {
@@ -338,7 +340,10 @@
   async function walk() {
     walking = true;
     send({ type: "background" }); // 3.3: the window goes to the background (was: maximized); background.js decides
-    log(`walk started (extension v${chrome.runtime.getManifest().version})`);
+    // 3.12: how this page came to be (real log 2026-12-12: the chat list page was "reloaded in the middle of the walk" for no known reason)
+    let how = "?";
+    try { how = (performance.getEntriesByType("navigation")[0] || {}).type || "?"; } catch (e) {}
+    log(`walk started (extension v${chrome.runtime.getManifest().version}) [page load: ${how}${document.wasDiscarded ? ", this tab had been discarded by Chrome" : ""}]`);
     if (onListPage()) {
       // 3.1: already on the chat list: no "View all" click needed
       await waitFor(() => document.readyState === "complete", T.maxPage);

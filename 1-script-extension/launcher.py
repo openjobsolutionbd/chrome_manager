@@ -1,8 +1,8 @@
-# launcher.py (v3.11)  -  opens Chrome profiles in batches of 3.
+# launcher.py (v3.12)  -  opens Chrome profiles in batches of 3.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
-import os, sys, json, time, subprocess, threading
+import os, sys, json, time, subprocess, threading, socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
@@ -361,6 +361,28 @@ def load_busy():
     return bool(why), ", ".join(why) or "ok"
 
 
+def pc_health():
+    """3.12: one line for the log when a profile goes silent: is it the PC or the internet? (real log 2026-12-12: 5 profiles went silent
+    right after opening their first chat tab, and windows needed 60-120 s to load; the log could not tell why). Only reads, changes nothing."""
+    parts = []
+    r, c = ram_percent(), cpu_percent()
+    parts.append("RAM " + (f"{r:.0f}%" if r is not None else "?"))
+    parts.append("CPU " + (f"{c:.0f}%" if c is not None else "?"))
+    try:
+        if os.name == "nt":
+            out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq chrome.exe", "/NH"], capture_output=True, text=True, timeout=15).stdout
+            parts.append(f"chrome.exe processes {out.lower().count('chrome.exe')}")
+    except Exception:
+        parts.append("chrome.exe processes ?")
+    try:
+        t = time.time()
+        socket.create_connection(("claude.ai", 443), timeout=5).close()
+        parts.append(f"connect to claude.ai {1000 * (time.time() - t):.0f} ms")
+    except Exception as e:
+        parts.append(f"claude.ai NOT reachable in 5 s ({type(e).__name__})")
+    return ", ".join(parts)
+
+
 def wait_for_ram():
     """3.0 (owner, 2026-12-08): while the PC is too busy the next batch is not opened. 3.6 (owner, 2026-12-10): RAM AND processor,
     70 % each. The launcher keeps running (limit messages and pings of the open profiles are still handled) and goes on as
@@ -598,6 +620,7 @@ def main():
         while True:
             time.sleep(1)  # 2.6: was 2
             now = time.time()
+            went_silent = []  # 3.12: profiles that were given up on in this pass (the PC check is logged after the lock is released)
             with lock:
                 for p in batch:
                     s = state[p]
@@ -610,6 +633,7 @@ def main():
                         if quiet > PROFILE_SILENT_SECONDS:
                             s["finished"] = True
                             s["result"] = "stuck"
+                            went_silent.append(p)
                             log(p, f"STUCK: no sign of life for {int(quiet)} s (no ping) - left open, the next batch goes on (if it answers later it counts as late)")
                         elif now - s["hello"] > PROFILE_MAX_SECONDS:
                             s["finished"] = True
@@ -618,10 +642,13 @@ def main():
                     if not s["finished"] and s["hello"] is None and now - s["launched"] > wait_limit:
                         s["finished"] = True
                         s["result"] = "no extension"
+                        went_silent.append(p)
                         log(p, f"no answer from the extension after {wait_limit} s - not installed in this profile, or the page is very slow")
                 all_done = all(state[p]["finished"] for p in batch)
                 silent = [p for p in batch if not state[p]["finished"] and state[p]["hello"] is None and now - state[p]["launched"] > PROBE_AFTER_SECONDS]
                 others_ok = all(state[p]["finished"] or state[p]["hello"] is not None or p in silent for p in batch)
+            if went_silent:
+                log("", f"PC check now ({', '.join(went_silent)} gave up): {pc_health()}")
             test_p = next((x for x in remaining if x not in known_missing), None)  # 3.5: a profile without the extension can never answer
             busy_now = load_busy()[0] if silent else False
             if (not all_done and silent and test_p and not probe_done and others_ok and len(silent) < len(batch)
@@ -648,7 +675,7 @@ def main():
                                 state[p]["finished"] = True
                                 state[p]["result"] = "stuck"
                     break
-                log("", f"test profile {probe} did not answer in {PROBE_WAIT_SECONDS} s -> the internet or the PC is slow: nothing more is opened, waiting")
+                log("", f"test profile {probe} did not answer in {PROBE_WAIT_SECONDS} s -> the internet or the PC is slow: nothing more is opened, waiting ({pc_health()})")
                 continue
             if all_done or now - t0 > BATCH_MAX_SECONDS:
                 break
