@@ -60,11 +60,11 @@ jobs:
               assert version in readme and version in changelog, (folder, "docs mismatch")
 
           launcher = (root / "1-script-extension" / "launcher.py").read_text(encoding="utf-8")
-          assert launcher.startswith("# launcher.py (v3.10)")
+          assert launcher.startswith("# launcher.py (v3.11)")
           manifest = json.loads((root / "1-script-extension" / "extension" / "manifest.json").read_text(encoding="utf-8"))
-          assert manifest["version"] == "3.10"
+          assert manifest["version"] == "3.11"
           version1 = (root / "1-script-extension" / "VERSION.md").read_text(encoding="utf-8")
-          assert "Script/Launcher: 3.10" in version1 and "Browser Extension: 3.10" in version1
+          assert "Script/Launcher: 3.11" in version1 and "Browser Extension: 3.11" in version1
 
           section2 = (root / "2-ten-profile-limit" / "Chrome_Opener.py").read_text(encoding="utf-8")
           assert re.search(r"^BATCH_SIZE = 10\b", section2, re.M)

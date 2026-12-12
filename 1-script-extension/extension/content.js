@@ -47,11 +47,11 @@
     }
   };
   const log = (msg) => send({ type: "log", profile: PROFILE || "manual", msg });
-  // 3.10: where this tab is right now, for the log: "front" = in front of everything / in front inside its window; "behind" = covered
-  // or a hidden tab. Lets the owner and Claude see whether the work in the background really works (load times, clicks).
+  // 3.10: where this tab is right now, for the log: "focused" = the window has the keyboard focus; "not focused" = any other window (covered
+  // or just not the active one); "in front" / "hidden" = this tab is / is not the selected tab of its window. Lets the owner and Claude see whether the work in the background really works (load times, clicks).
   const frontInfo = async () => {
     const s = await ask({ type: "frontState" });
-    return s ? ` [window ${s.win ? "in front" : s.state === "minimized" ? "minimized" : "behind"}, tab ${s.tab ? "in front" : "hidden"}]` : "";
+    return s ? ` [window ${s.win ? "focused" : s.state === "minimized" ? "minimized" : "not focused"}, tab ${s.tab ? "in front" : "hidden"}]` : "";
   };
 
   let lastContinueClick = 0;
