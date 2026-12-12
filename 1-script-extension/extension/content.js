@@ -66,7 +66,8 @@
 
   // ---------- 3.3: the owner is using this window ----------
   // Only real input counts (isTrusted): the clicks of this extension are script events and are ignored.
-  // background.js then never closes this window at the limit while the owner is working in it.
+  // background.js uses this for stillness (no new tab in front of his tab, no re-maximizing) and to leave his windows alone when the extension reloads.
+  // (3.13: it no longer protects a window from the limit close; the limit closes every window of the profile.)
   let lastUserSent = 0;
   const userActive = (e) => {
     if (!e.isTrusted) return;
