@@ -15,6 +15,14 @@ cases = [
     ("You are out of free messages until Sunday at 3:00 AM", "2026-12-13 03:00"),
     ("You are out of free messages until Saturday at 3:00 PM", "2026-12-19 15:00"),
     ("Limit resets in 2 hours 30 minutes", "2026-12-12 18:00"),
+    # real texts from the owner's launcher.log of 2026-12-12 (no space before "Upgrade": the old reader took PM as 24-hour time)
+    ("You are out of free messages(opens in new tab) until 9:50 PMUpgradeClaude is AI ", "2026-12-12 21:50"),
+    ("You are out of free messages(opens in new tab) until 10:50 PMUpgradeClaude is AI", "2026-12-12 22:50"),
+    ("You are out of free messages(opens in new tab) until tomorrow at 12:30 AMUpgradeClaude is AI", "2026-12-13 00:30"),
+    ("You are out of free messages(opens in new tab) until tomorrow at 2:10 AMUpgradeClaude is AI", "2026-12-13 02:10"),
+    ("You are out of free messages(opens in new tab) until Dec 12 at 8:00 PMUpgradeClaude", "2026-12-12 20:00"),
+    ("Your free messages return tomorrow at 3:10 AM, or keep going now with", "2026-12-13 03:10"),
+    ("You are out of free messages(opens in new tab) until Jan 3 at 1:00 AMUpgrade", "2027-01-03 01:00"),
     ("Usage limit reached", None), ("the format 5:00 pm", None), ("until 2", None), ("It resets at 2", None), ("until 13:75", None), ("until 13:00 pm", None),
 ]
 for text, want in cases:
