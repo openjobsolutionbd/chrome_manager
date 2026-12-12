@@ -1,4 +1,4 @@
-# launcher.py (v3.14)  -  opens Chrome profiles in batches of 3.
+# launcher.py (v3.15)  -  opens Chrome profiles in batches of 3.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -36,6 +36,7 @@ RESET_EXTRA_SECONDS = 5 * 60      # 3.13 (owner): a profile that hit the limit i
 RESET_RETRY_SECONDS = 5 * 60      # 3.13 (owner): still at the limit when opened again -> try again after this much more
 RESET_MAX_TRIES = 12              # 3.13: after this many failed re-openings of one profile the launcher gives up on it (logged)
 RESET_FALLBACK_SECONDS = 5 * 3600 # 3.13: the page text had no readable reset time -> guess the usual 5-hour window (logged)
+STAY_ALIVE_AFTER_FINISH = True    # 3.15: after the last batch the launcher keeps running (a profile left open can hit the limit hours later and must be opened again after its reset). Close its window to stop it.
 RESET_WATCH_SECONDS = 45 * 60     # 3.13: a re-opened profile that neither finishes nor reports the limit for this long is dropped from the plan
 CLOSE_OLD_CHROME = True    # 3.1: at start, close every Chrome that is already open (all profiles), then open the profiles fresh
 CLOSE_WAIT_SECONDS = 60    # 3.1: how long to wait for Chrome to close by itself before it is closed by force
@@ -110,7 +111,7 @@ def parse_reset(text, now):
     Real page text: "You are out of free messages until tomorrow at 12:50 AM". Also read: "... until 2:30 PM", "It resets at 2:00 PM",
     "... return at 14:30", "until Sunday at 3:00 AM", "resets in 2 hours 30 minutes". Anything else -> None (the caller then guesses 5 hours)."""
     t = " ".join(str(text or "").lower().split())
-    m = re.search(r"(?:until|at|returns?|resets?)\s+(?:(tomorrow|" + "|".join(_DAYS) + r")\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?\s*m\b)?", t)
+    m = re.search(r"\b(?:until|at|returns?|resets?)\s+(?:(tomorrow|" + "|".join(_DAYS) + r")\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?\s*m\b)?", t)
     while m:
         day, hh, mm, ap = m.group(1), int(m.group(2)), m.group(3), m.group(4)
         if ap or mm is not None:  # a bare number ("resets at 2") is not a time
@@ -127,7 +128,7 @@ def parse_reset(text, now):
                 ahead = (_DAYS.index(day) - now.weekday()) % 7
                 when += timedelta(days=ahead if ahead or when > now else 7)
             return when
-        m = re.search(r"(?:until|at|returns?|resets?)\s+(?:(tomorrow|" + "|".join(_DAYS) + r")\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?\s*m\b)?", t[m.end():])
+        m = re.search(r"\b(?:until|at|returns?|resets?)\s+(?:(tomorrow|" + "|".join(_DAYS) + r")\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?\s*m\b)?", t[m.end():])
     for m in re.finditer(r"\bin\s+(?:(\d+)\s*(?:hours?|hrs?|h)\b)?\s*(?:and\s+)?(?:(\d+)\s*(?:minutes?|mins?|m)\b)?", t):
         if m.group(1) or m.group(2):
             return now + timedelta(hours=int(m.group(1) or 0), minutes=int(m.group(2) or 0))
@@ -145,13 +146,16 @@ def schedule_reset(p, text):
     when = parse_reset(text, datetime.now())
     if when is not None:
         t = when.timestamp()
+        if t < now - 6 * 3600:
+            t += 86400  # a reset time is never hours in the past: the text meant the next day ("until 1:00 AM" read at 11 PM)
+            when = datetime.fromtimestamp(t)
         at = (t if t > now else now) + RESET_EXTRA_SECONDS
         note = f"reset time {when.strftime('%d %b %H:%M')} + {RESET_EXTRA_SECONDS // 60} min"
     elif e:
         at, note = now + RESET_RETRY_SECONDS, f"no readable reset time, retry after {RESET_RETRY_SECONDS // 60} min"
     else:
         at, note = now + RESET_FALLBACK_SECONDS + RESET_EXTRA_SECONDS, f"no readable reset time in the text, guessing {RESET_FALLBACK_SECONDS // 3600} h + {RESET_EXTRA_SECONDS // 60} min"
-    if tries > RESET_MAX_TRIES:
+    if tries >= RESET_MAX_TRIES:
         reset_due.pop(p, None)
         log(p, f"GIVING UP: still at the limit after {RESET_MAX_TRIES} re-openings - open this profile by hand later")
         return
@@ -163,37 +167,44 @@ def reset_loop(chrome):
     """3.13: opens the profiles whose time has come, up to BATCH_SIZE at a time, and waits for that group before the next one."""
     while True:
         time.sleep(5)
-        now = time.time()
-        due = []
-        with lock:
-            for p, e in list(reset_due.items()):
-                if e.get("reopened_at"):
-                    if now - e["reopened_at"] > RESET_WATCH_SECONDS:
-                        reset_due.pop(p, None)
-                        log(p, f"re-opened after the limit but no result for {RESET_WATCH_SECONDS // 60} min - not watched any more")
-                elif e["at"] <= now:
-                    due.append(p)
-        for i in range(0, len(due), BATCH_SIZE):
-            group = due[i:i + BATCH_SIZE]
-            wait_for_ram()
-            launched = []
-            for p in group:
-                with lock:
-                    e = reset_due.get(p)
-                    if not e or e.get("reopened_at"):
-                        continue
-                    e["reopened_at"] = time.time()
-                    state[p] = {"hello": None, "finished": False, "result": None, "launched": time.time()}
-                log(p, f"reset time + {RESET_EXTRA_SECONDS // 60} min reached -> opening this profile again" + (f" (try {e['tries'] + 1})" if e["tries"] else ""))
-                launch(chrome, p)
-                launched.append(p)
-                time.sleep(LAUNCH_GAP)
-            end = time.time() + NO_EXTENSION_SECONDS
-            while time.time() < end:
-                with lock:
-                    if all(state[p]["finished"] or p not in reset_due for p in launched):
-                        break
-                time.sleep(2)
+        try:
+            reset_step(chrome)
+        except Exception as e:  # one bad step must never end the loop: the re-openings would silently stop
+            log("", f"reset loop error (going on): {type(e).__name__}: {e}")
+
+
+def reset_step(chrome):
+    now = time.time()
+    due = []
+    with lock:
+        for p, e in list(reset_due.items()):
+            if e.get("reopened_at"):
+                if now - e["reopened_at"] > RESET_WATCH_SECONDS:
+                    reset_due.pop(p, None)
+                    log(p, f"re-opened after the limit but no result for {RESET_WATCH_SECONDS // 60} min - not watched any more")
+            elif e["at"] <= now:
+                due.append(p)
+    for i in range(0, len(due), BATCH_SIZE):
+        group = due[i:i + BATCH_SIZE]
+        wait_for_ram()
+        launched = []
+        for p in group:
+            with lock:
+                e = reset_due.get(p)
+                if not e or e.get("reopened_at"):
+                    continue
+                e["reopened_at"] = time.time()
+                state[p] = {"hello": None, "finished": False, "result": None, "launched": time.time()}
+            log(p, f"reset time + {RESET_EXTRA_SECONDS // 60} min reached -> opening this profile again" + (f" (try {e['tries'] + 1})" if e["tries"] else ""))
+            launch(chrome, p)
+            launched.append(p)
+            time.sleep(LAUNCH_GAP)
+        end = time.time() + NO_EXTENSION_SECONDS
+        while time.time() < end:
+            with lock:
+                if all(state[p]["finished"] or p not in reset_due for p in launched):
+                    break
+            time.sleep(2)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -281,12 +292,13 @@ class Handler(BaseHTTPRequestHandler):
                         if status in ("", "ok", "limit"):
                             s["result"] = "open"
                             log(p, "no limit -> profile stays OPEN, next batch may start")
-                            if reset_due.pop(p, None):
+                            if reset_due.get(p, {}).get("reopened_at") and reset_due.pop(p, None):
                                 log(p, "opened again after the limit reset: no limit now, the paused chats were continued - done with this profile")
                         else:
                             s["result"] = "problem"
                             log(p, f"PROBLEM: {status} -> profile stays open")
-                            reset_due.pop(p, None)
+                            if reset_due.get(p, {}).get("reopened_at"):
+                                reset_due.pop(p, None)
         self.send_response(200)
         self.send_header("Content-Type", "text/plain")
         self.end_headers()
@@ -817,11 +829,14 @@ def main():
             if time.time() - last_trim >= 3600:  # 3.14 (owner): a launcher that waits for resets for hours keeps its log small too (before: only at start-up)
                 last_trim = time.time()
                 trim_log()
-        if not pending:
+        if not pending and not STAY_ALIVE_AFTER_FINISH:
             break
         if time.time() - last_note >= 600:
             last_note = time.time()
-            log("", "waiting for limit resets (this window must stay open): " + ", ".join(f"{p} at {time.strftime('%H:%M', time.localtime(a))}" for a, p in pending[:8]) + (" ..." if len(pending) > 8 else ""))
+            if pending:
+                log("", "waiting for limit resets (this window must stay open): " + ", ".join(f"{p} at {time.strftime('%H:%M', time.localtime(a))}" for a, p in pending[:8]) + (" ..." if len(pending) > 8 else ""))
+            else:
+                log("", "all profiles done; still running: a profile that hits the limit later is opened again after its reset time (close this window to stop)")
         time.sleep(10)
 
 
