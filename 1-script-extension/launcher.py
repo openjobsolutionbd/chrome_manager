@@ -1,4 +1,4 @@
-# launcher.py (v3.15)  -  opens Chrome profiles in batches of 3.
+# launcher.py (v3.16)  -  opens Chrome profiles in batches of 3.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -104,32 +104,50 @@ def trim_log():
 
 
 _DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+# keyword, then optional "tomorrow" / weekday / "Dec 12", then the time. No word boundary after am/pm on purpose: the real page text
+# has no space before the next word ("until 9:50 PMUpgrade...", 2026-12-12 log).
+_AT_TIME = re.compile(r"\b(?:until|at|returns?|resets?)\s+(?:(?:(tomorrow|" + "|".join(_DAYS) + r")|(" + "|".join(_MONTHS) + r")[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?)\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?\s*m)?")
+_IN_TIME = re.compile(r"\bin\s+(?:(\d+)\s*(?:hours?|hrs?|h)\b)?\s*(?:and\s+)?(?:(\d+)\s*(?:minutes?|mins?|m)\b)?")
 
 
 def parse_reset(text, now):
-    """3.13: the reset time written in a limit message, as a local datetime (None if the text has no readable time).
-    Real page text: "You are out of free messages until tomorrow at 12:50 AM". Also read: "... until 2:30 PM", "It resets at 2:00 PM",
-    "... return at 14:30", "until Sunday at 3:00 AM", "resets in 2 hours 30 minutes". Anything else -> None (the caller then guesses 5 hours)."""
+    """3.13/3.16: the reset time written in a limit message, as a local datetime (None if the text has no readable time).
+    Real page texts (launcher.log 2026-12-12): "You are out of free messages(opens in new tab) until 9:50 PMUpgradeClaude is AI...",
+    "... until tomorrow at 12:30 AMUpgrade...", "... until Dec 12 at 8:00 PMUpgrade...", "Your free messages return tomorrow at 3:10 AM, or keep going now with".
+    Also read: "resets at 7:00 PM", "return at 14:30", "until Sunday at 3:00 AM", "resets in 2 hours 30 minutes".
+    Anything else (e.g. "Usage limit reached") -> None (the caller then guesses 5 hours)."""
     t = " ".join(str(text or "").lower().split())
-    m = re.search(r"\b(?:until|at|returns?|resets?)\s+(?:(tomorrow|" + "|".join(_DAYS) + r")\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?\s*m\b)?", t)
-    while m:
-        day, hh, mm, ap = m.group(1), int(m.group(2)), m.group(3), m.group(4)
-        if ap or mm is not None:  # a bare number ("resets at 2") is not a time
-            if ap:
-                if not 1 <= hh <= 12:
-                    return None
-                hh = hh % 12 + (12 if ap == "p" else 0)
-            if hh > 23 or (mm is not None and int(mm) > 59):
+    pos = 0
+    while True:
+        m = _AT_TIME.search(t, pos)
+        if not m:
+            break
+        pos = m.end()
+        day, mon, mday, hh, mm, ap = m.group(1), m.group(2), m.group(3), int(m.group(4)), m.group(5), m.group(6)
+        if not (ap or mm is not None):
+            continue  # a bare number ("resets at 2") is not a time
+        if ap:
+            if not 1 <= hh <= 12:
                 return None
-            when = now.replace(hour=hh, minute=int(mm or 0), second=0, microsecond=0)
-            if day == "tomorrow":
-                when += timedelta(days=1)
-            elif day:
-                ahead = (_DAYS.index(day) - now.weekday()) % 7
-                when += timedelta(days=ahead if ahead or when > now else 7)
-            return when
-        m = re.search(r"\b(?:until|at|returns?|resets?)\s+(?:(tomorrow|" + "|".join(_DAYS) + r")\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?\s*m\b)?", t[m.end():])
-    for m in re.finditer(r"\bin\s+(?:(\d+)\s*(?:hours?|hrs?|h)\b)?\s*(?:and\s+)?(?:(\d+)\s*(?:minutes?|mins?|m)\b)?", t):
+            hh = hh % 12 + (12 if ap == "p" else 0)
+        if hh > 23 or (mm is not None and int(mm) > 59):
+            return None
+        when = now.replace(hour=hh, minute=int(mm or 0), second=0, microsecond=0)
+        if mon:
+            try:
+                when = when.replace(month=_MONTHS.index(mon) + 1, day=int(mday))
+            except ValueError:
+                return None
+            if when < now - timedelta(days=180):
+                when = when.replace(year=when.year + 1)
+        elif day == "tomorrow":
+            when += timedelta(days=1)
+        elif day:
+            ahead = (_DAYS.index(day) - now.weekday()) % 7
+            when += timedelta(days=ahead if ahead or when > now else 7)
+        return when
+    for m in _IN_TIME.finditer(t):
         if m.group(1) or m.group(2):
             return now + timedelta(hours=int(m.group(1) or 0), minutes=int(m.group(2) or 0))
     return None
@@ -205,6 +223,13 @@ def reset_step(chrome):
                 if all(state[p]["finished"] or p not in reset_due for p in launched):
                     break
             time.sleep(2)
+
+
+class LauncherServer(ThreadingHTTPServer):
+    # 3.16: http.server sets SO_REUSEADDR. On Windows that lets a SECOND launcher bind the same port while the first still runs
+    # (real log 2026-12-12: two launchers ran at once, one got the extension's pings and the other saw "no extension" for 13 profiles).
+    # Without it the second one fails with "Port 8765 is busy" as intended. (Linux keeps the default: there it is the safe, normal setting.)
+    allow_reuse_address = os.name != "nt"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -689,7 +714,7 @@ def launch(chrome, p):
 
 def main():
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+        server = LauncherServer(("127.0.0.1", PORT), Handler)
     except OSError:
         sys.exit(f"Port {PORT} is busy. Close the other launcher window first.")
     threading.Thread(target=server.serve_forever, daemon=True).start()
