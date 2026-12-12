@@ -1,8 +1,9 @@
-# launcher.py (v3.12)  -  opens Chrome profiles in batches of 3.
+# launcher.py (v3.13)  -  opens Chrome profiles in batches of 3.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
-import os, sys, json, time, subprocess, threading, socket
+import os, sys, re, json, time, subprocess, threading, socket
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
@@ -31,6 +32,11 @@ RAM_LOG_SECONDS = 60       # 3.0: how often the waiting is written to the log
 FOCUS_GUARD = True         # 3.9 (owner): a Chrome window opened by this launcher must not take the front from the window you are working in (Windows only; set False to switch off)
 FOCUS_GUARD_SECONDS = 30   # 3.9: after a launch the guard watches this long for the new window grabbing the front
 FOCUS_GUARD_FIRST = 6      # 3.9: ... and only a window that is less than this many seconds old counts as "just opened"
+RESET_EXTRA_SECONDS = 5 * 60      # 3.13 (owner): a profile that hit the limit is opened again at its reset time PLUS this much
+RESET_RETRY_SECONDS = 5 * 60      # 3.13 (owner): still at the limit when opened again -> try again after this much more
+RESET_MAX_TRIES = 12              # 3.13: after this many failed re-openings of one profile the launcher gives up on it (logged)
+RESET_FALLBACK_SECONDS = 5 * 3600 # 3.13: the page text had no readable reset time -> guess the usual 5-hour window (logged)
+RESET_WATCH_SECONDS = 45 * 60     # 3.13: a re-opened profile that neither finishes nor reports the limit for this long is dropped from the plan
 CLOSE_OLD_CHROME = True    # 3.1: at start, close every Chrome that is already open (all profiles), then open the profiles fresh
 CLOSE_WAIT_SECONDS = 60    # 3.1: how long to wait for Chrome to close by itself before it is closed by force
 # 3.3: Chrome slows down windows that are covered or minimized (timers, priority). The first Chrome that starts decides this for
@@ -49,6 +55,7 @@ known_missing = set()   # profiles the start-up check found without the extensio
 last_refused = 0        # time of the last "refused request" log line
 current_batch = set()   # profiles of the batch that is running now
 late_limits = []        # profiles that were left open and hit the limit later (they closed themselves)
+reset_due = {}          # 3.13: profile -> {"at": when to open it again, "tries": failed re-openings so far, "reopened_at": set while a re-opened profile is being watched}
 lock = threading.Lock()
 
 
@@ -95,6 +102,100 @@ def trim_log():
         pass
 
 
+_DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+
+
+def parse_reset(text, now):
+    """3.13: the reset time written in a limit message, as a local datetime (None if the text has no readable time).
+    Real page text: "You are out of free messages until tomorrow at 12:50 AM". Also read: "... until 2:30 PM", "It resets at 2:00 PM",
+    "... return at 14:30", "until Sunday at 3:00 AM", "resets in 2 hours 30 minutes". Anything else -> None (the caller then guesses 5 hours)."""
+    t = " ".join(str(text or "").lower().split())
+    m = re.search(r"(?:until|at|returns?|resets?)\s+(?:(tomorrow|" + "|".join(_DAYS) + r")\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?\s*m\b)?", t)
+    while m:
+        day, hh, mm, ap = m.group(1), int(m.group(2)), m.group(3), m.group(4)
+        if ap or mm is not None:  # a bare number ("resets at 2") is not a time
+            if ap:
+                if not 1 <= hh <= 12:
+                    return None
+                hh = hh % 12 + (12 if ap == "p" else 0)
+            if hh > 23 or (mm is not None and int(mm) > 59):
+                return None
+            when = now.replace(hour=hh, minute=int(mm or 0), second=0, microsecond=0)
+            if day == "tomorrow":
+                when += timedelta(days=1)
+            elif day:
+                ahead = (_DAYS.index(day) - now.weekday()) % 7
+                when += timedelta(days=ahead if ahead or when > now else 7)
+            return when
+        m = re.search(r"(?:until|at|returns?|resets?)\s+(?:(tomorrow|" + "|".join(_DAYS) + r")\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?\s*m\b)?", t[m.end():])
+    for m in re.finditer(r"\bin\s+(?:(\d+)\s*(?:hours?|hrs?|h)\b)?\s*(?:and\s+)?(?:(\d+)\s*(?:minutes?|mins?|m)\b)?", t):
+        if m.group(1) or m.group(2):
+            return now + timedelta(hours=int(m.group(1) or 0), minutes=int(m.group(2) or 0))
+    return None
+
+
+def schedule_reset(p, text):
+    """3.13 (owner, 2026-12-12): a profile that hit the limit is opened again at its reset time + 5 minutes. If it is still at the limit
+    then, it is tried again 5 minutes later, and so on. Called with the lock held, from the /limit answer."""
+    now = time.time()
+    e = reset_due.get(p)
+    if e and not e.get("reopened_at"):
+        return  # already planned: the same limit may be reported more than once
+    tries = (e["tries"] + 1) if e else 0
+    when = parse_reset(text, datetime.now())
+    if when is not None:
+        t = when.timestamp()
+        at = (t if t > now else now) + RESET_EXTRA_SECONDS
+        note = f"reset time {when.strftime('%d %b %H:%M')} + {RESET_EXTRA_SECONDS // 60} min"
+    elif e:
+        at, note = now + RESET_RETRY_SECONDS, f"no readable reset time, retry after {RESET_RETRY_SECONDS // 60} min"
+    else:
+        at, note = now + RESET_FALLBACK_SECONDS + RESET_EXTRA_SECONDS, f"no readable reset time in the text, guessing {RESET_FALLBACK_SECONDS // 3600} h + {RESET_EXTRA_SECONDS // 60} min"
+    if tries > RESET_MAX_TRIES:
+        reset_due.pop(p, None)
+        log(p, f"GIVING UP: still at the limit after {RESET_MAX_TRIES} re-openings - open this profile by hand later")
+        return
+    reset_due[p] = {"at": at, "tries": tries}
+    log(p, f"will be opened again at {time.strftime('%d %b %H:%M', time.localtime(at))} ({note}){' - try ' + str(tries + 1) if tries else ''}")
+
+
+def reset_loop(chrome):
+    """3.13: opens the profiles whose time has come, up to BATCH_SIZE at a time, and waits for that group before the next one."""
+    while True:
+        time.sleep(5)
+        now = time.time()
+        due = []
+        with lock:
+            for p, e in list(reset_due.items()):
+                if e.get("reopened_at"):
+                    if now - e["reopened_at"] > RESET_WATCH_SECONDS:
+                        reset_due.pop(p, None)
+                        log(p, f"re-opened after the limit but no result for {RESET_WATCH_SECONDS // 60} min - not watched any more")
+                elif e["at"] <= now:
+                    due.append(p)
+        for i in range(0, len(due), BATCH_SIZE):
+            group = due[i:i + BATCH_SIZE]
+            wait_for_ram()
+            launched = []
+            for p in group:
+                with lock:
+                    e = reset_due.get(p)
+                    if not e or e.get("reopened_at"):
+                        continue
+                    e["reopened_at"] = time.time()
+                    state[p] = {"hello": None, "finished": False, "result": None, "launched": time.time()}
+                log(p, f"reset time + {RESET_EXTRA_SECONDS // 60} min reached -> opening this profile again" + (f" (try {e['tries'] + 1})" if e["tries"] else ""))
+                launch(chrome, p)
+                launched.append(p)
+                time.sleep(LAUNCH_GAP)
+            end = time.time() + NO_EXTENSION_SECONDS
+            while time.time() < end:
+                with lock:
+                    if all(state[p]["finished"] or p not in reset_due for p in launched):
+                        break
+                time.sleep(2)
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -135,11 +236,8 @@ class Handler(BaseHTTPRequestHandler):
                 log(p, (q.get("msg") or [""])[0])
                 reply = "ok"
             elif s and u.path == "/limit":
-                # 3.3: kept = windows the owner is using; the extension does not close them (it asks again every 30 s)
-                kept_txt = (q.get("kept") or ["0"])[0]
-                kept = int(kept_txt) if kept_txt.isdigit() else 0
-                what = (f"{kept} window(s) stay open: you are using them, they close by themselves when you stop" if kept
-                        else "Chrome closed itself")
+                # 3.13 (owner): every window of the profile is closed at the limit, also the one he works in (before: kept)
+                what = "Chrome closed itself"
                 text = (q.get("line") or [""])[0]
                 if not s["finished"] or s["result"] == "no extension":
                     s["finished"] = True
@@ -150,6 +248,7 @@ class Handler(BaseHTTPRequestHandler):
                     s["result"] = "limit"
                     late_limits.append(p)
                     log(p, f"LIMIT reached later (profile was left open), {what}. Text seen: " + text)
+                schedule_reset(p, text)  # 3.13
                 reply = "ok"
             elif s and u.path == "/ping":
                 now = time.time()
@@ -182,9 +281,12 @@ class Handler(BaseHTTPRequestHandler):
                         if status in ("", "ok", "limit"):
                             s["result"] = "open"
                             log(p, "no limit -> profile stays OPEN, next batch may start")
+                            if reset_due.pop(p, None):
+                                log(p, "opened again after the limit reset: no limit now, the paused chats were continued - done with this profile")
                         else:
                             s["result"] = "problem"
                             log(p, f"PROBLEM: {status} -> profile stays open")
+                            reset_due.pop(p, None)
         self.send_response(200)
         self.send_header("Content-Type", "text/plain")
         self.end_headers()
@@ -585,6 +687,7 @@ def main():
 
     trim_log()
     chrome = find_chrome()
+    threading.Thread(target=reset_loop, args=(chrome,), daemon=True).start()  # 3.13: opens limit profiles again after their reset time
     remaining = find_profiles()
     close_old_chrome()  # 3.2: only after chrome.exe and the profile list were found, so a launcher that stops early has not closed anything
     log("", f"===== START: {len(remaining)} profiles, batch size {BATCH_SIZE} =====")
@@ -705,6 +808,17 @@ def main():
     bad = [p for p, r in results.items() if r in ("problem", "no extension", "timeout", "stuck")]
     if bad:
         log("", f"CHECK these profiles (see the lines above): {', '.join(bad)}")
+    # 3.13 (owner): stay alive while profiles wait for their limit reset; they are opened again by reset_loop
+    last_note = 0
+    while True:
+        with lock:
+            pending = sorted((e["at"], p) for p, e in reset_due.items())
+        if not pending:
+            break
+        if time.time() - last_note >= 600:
+            last_note = time.time()
+            log("", "waiting for limit resets (this window must stay open): " + ", ".join(f"{p} at {time.strftime('%H:%M', time.localtime(a))}" for a, p in pending[:8]) + (" ..." if len(pending) > 8 else ""))
+        time.sleep(10)
 
 
 if __name__ == "__main__":

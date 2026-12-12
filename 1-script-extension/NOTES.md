@@ -1,4 +1,4 @@
-# Section 1: Claude Limit Closer - notes (extension v3.12, launcher.py v3.12)
+# Section 1: Claude Limit Closer - notes (extension v3.13, launcher.py v3.13)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
@@ -11,6 +11,11 @@ continues paused chats, and closes a profile ONLY when the free limit is hit (2.
   when the limit / reset-time message shows ("You are out of free messages until ...").
 - `launcher.py` does everything else: opens profiles (3 at a time, then the next 3,
   no rounds), keeps time, writes `launcher.log` (one file), starts the next batch.
+
+## Limit rules (owner, 2026-12-12 - these REPLACE the older "window he works in is not closed" rule of 3.3-3.12)
+- Limit banner seen in any launcher-opened tab -> ALL windows of that profile close, also the one he is working in (`closeAll` in background.js).
+- `launcher.py` reads the reset time from the banner text (`parse_reset`: "until tomorrow at 12:50 AM", "until 2:30 PM", "resets at 7:00 PM", "return at 14:30", "until Sunday at 3:00 AM", "in 2 hours 30 minutes"), plans `reset time + 5 min` (`RESET_EXTRA_SECONDS`), and `reset_loop` opens that profile again by itself (up to 3 at a time). Still at the limit -> tried again 5 min later (`RESET_RETRY_SECONDS`), at most 12 re-openings (`RESET_MAX_TRIES`), then `GIVING UP` in the log. No readable time -> guesses 5 h + 5 min (logged). The launcher window must stay open (it waits at the end while profiles are planned).
+- Unverified: the exact full banner texts (before 3.13 the log cut the text at the first digit of the time). Check `Text seen:` and `will be opened again at ... (reset time ...)` lines in the next log.
 
 ## Files (moved here from the removed section1-blueprint.md, 2026-12-10)
 | File | Job |
