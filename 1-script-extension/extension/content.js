@@ -58,7 +58,7 @@
   const clickCount = new WeakMap(); // 3.4: how often the watcher pressed each button
   let walkDone = false;
   let limitSent = false;
-  let limitSentAt = 0; // 3.3: the limit is sent again every LIMIT_RESEND_MS while the text is still there (a window the owner is using is kept, and must close later)
+  let limitSentAt = 0; // the limit is sent again every LIMIT_RESEND_MS while the text is still there (in case the first close did not work)
   const LIMIT_RESEND_MS = 30000;
   let walking = false;
   let openedChats = 0; // 3.1: how many chat tabs the walk opened (the first tab closes itself only if there is at least one)
@@ -105,7 +105,8 @@
       if (!raw || raw.length > 300) continue;
       const t = clean(raw);
       const re = LIMIT_BANNER.find((r) => r.test(t));
-      if (re && shown(el) && !el.closest(CHAT_TEXT)) return t.match(re)[0].slice(0, 150);
+      // 3.13: the match ends at the first digit of the time; 30 more characters are kept so launcher.py can read the whole reset time ("... until 2:30 PM")
+      if (re && shown(el) && !el.closest(CHAT_TEXT)) return t.slice(0, t.match(re)[0].length + 30).slice(0, 150);
     }
     return null;
   }

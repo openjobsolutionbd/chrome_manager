@@ -98,17 +98,13 @@ async function busyWindows() {
   return wins.filter((w) => w.focused || now - (u[w.id] || 0) < USER_BUSY_MS).map((w) => w.id);
 }
 
-// close every window of this profile = this profile's Chrome closes - except a window the owner is using (3.3).
-// Returns how many windows were kept; content.js asks again after 30 s while the limit text is still there.
+// close every window of this profile = this profile's Chrome closes.
+// 3.13 (owner, 2026-12-12): ALWAYS, also the window the owner is working in. (3.3-3.12 kept a window he was using; he did not want that:
+// "whenever the limit shows, the profile closes". launcher.py opens the profile again after the reset time.) content.js asks again
+// after 30 s while the limit text is still there, in case a window was left.
 async function closeAll() {
   const wins = await chrome.windows.getAll();
-  const busy = new Set(await busyWindows());
-  let kept = 0;
-  wins.forEach((w) => {
-    if (busy.has(w.id)) kept++;
-    else chrome.windows.remove(w.id).catch(() => {});
-  });
-  return kept;
+  wins.forEach((w) => chrome.windows.remove(w.id).catch(() => {}));
 }
 
 const q = (s) => encodeURIComponent(s || "");
@@ -169,13 +165,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     // the extension closes the profile itself (v2.1). It still tells launcher.py (for the log and the
     // batch), waits at most 0.6 s for the answer (2.6; was 1.5 s), then closes whether or not launcher.py answered.
     // Only a tab that carries a profile name (opened by launcher.py) may close Chrome.
-    // 3.3: a window the owner is using is kept (launcher.log says so); content.js sends the limit again every 30 s, so
-    // the profile closes by itself once the owner has stopped using it.
+    // 3.13: no window is kept any more (the line also carries the reset time, launcher.py plans the re-opening from it).
     if (msg.profile) {
-      busyWindows().catch(() => []).then((busy) => {
-        const told = call(`/limit?profile=${q(msg.profile)}&line=${q(msg.line)}&kept=${busy.length}`);
-        return Promise.race([told, new Promise((r) => setTimeout(r, 600))]);
-      }).then(() => closeAll());
+      const told = call(`/limit?profile=${q(msg.profile)}&line=${q(msg.line)}`);
+      Promise.race([told, new Promise((r) => setTimeout(r, 600))]).then(() => closeAll());
     }
     return;
   }
