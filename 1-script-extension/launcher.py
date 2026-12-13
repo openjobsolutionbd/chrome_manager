@@ -41,6 +41,8 @@ PROBLEM_MARKERS = (        # 3.20: a log line that contains one of these also go
     "PROBLEM:", "STUCK", "STOP:", "TIMEOUT", "GIVING UP", "no answer from the extension", "extension answered late",
     "Text seen:", "not a banner", "DIAG:", "Windows refused", "focus guard could not start", "could not open a chat tab",
     "NOT loaded", "NOT installed", "PC check", "limit-like text",
+    "FINISHED", "CHECK these profiles", "left open without a proper finish",  # the launcher's own summary of a run
+    "will be opened again", "opened again after the limit reset",  # reset plan and its result
 )
 LOG_KEEP_DAYS = 3          # 2.8: at every start, log lines older than this many days are deleted
 LOG_MAX_BYTES = 1_000_000  # 2.8: and the log is cut to its newest ~1 MB if it is still bigger
@@ -108,7 +110,7 @@ def diary(line, msg, force=False):
         if not force and not any(m in msg for m in PROBLEM_MARKERS):
             return
         now = time.time()
-        key = line[20:140] if not force else None  # time stamp cut off: the same text again within a short time is not written twice
+        key = line[20:] if not force else None  # time stamp cut off: exactly the same text again within a short time is not written twice
         with _diary_lock:
             if key is not None:
                 if now - _diary_seen.get(key, 0) < PROBLEM_REPEAT_SECONDS:
@@ -925,7 +927,8 @@ def main():
         threading.Thread(target=focus_guard_loop, daemon=True).start()  # 3.9: new windows must not steal the front
 
     trim_log()
-    trim_problems()  # 3.20
+    with _diary_lock:
+        trim_problems()  # 3.20 (under the diary lock: the server thread may already be logging)
     _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.20 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
     diary(_start, _start, force=True)  # 3.20: marks where each run begins in problems.log
     chrome = find_chrome()

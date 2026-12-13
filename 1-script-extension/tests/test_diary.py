@@ -25,6 +25,16 @@ L.log("Profile 3", "STUCK: no sign of life for 120 s (no ping) - left open")
 L.log("Profile 5", "STUCK: no sign of life for 120 s (no ping) - left open")
 assert rd(L.PROBLEM_FILE).count("STUCK") == 2, rd(L.PROBLEM_FILE)
 
+# 2b. summary / reset lines are in the diary; lines that differ only after 150 characters are NOT treated as repeats
+L.log("-", "===== FINISHED: {'open': 3} =====")
+L.log("-", "CHECK these profiles (see the lines above): B")
+L.log("Profile 6", "will be opened again at 14 Dec 03:19 (reset time 14 Dec 03:14 + 5 min)")
+L.log("Profile 7", "DIAG: " + "x" * 150 + " one")
+L.log("Profile 7", "DIAG: " + "x" * 150 + " two")
+t2 = rd(L.PROBLEM_FILE)
+for w in ("FINISHED", "CHECK these profiles", "will be opened again", " one", " two"):
+    assert w in t2, w
+
 # 3. start marker is always written
 L.diary("T [-] ===== start =====", "===== start =====", force=True)
 assert "===== start =====" in rd(L.PROBLEM_FILE)
