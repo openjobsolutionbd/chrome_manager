@@ -3,13 +3,13 @@
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
 ## What it does
-~35 Chrome profiles are logged in to claude.ai. The tool opens them in batches of 3,
+~35 Chrome profiles are logged in to claude.ai. The tool opens them ONE AT A TIME since 3.18 (`BATCH_SIZE = 1`; the old batches of 3 are described below as history),
 continues paused chats, and closes a profile ONLY when the free limit is hit (2.9: the others stay open for the owner).
 
 ## Division of work (decided by the owner)
 - `extension/` acts like a human (as in the owner's video) and closes the profile's Chrome
   when the limit / reset-time message shows ("You are out of free messages until ...").
-- `launcher.py` does everything else: opens profiles (3 at a time, then the next 3,
+- `launcher.py` does everything else: opens profiles (since 3.18 one at a time; before: 3 at a time, then the next 3,
   no rounds), keeps time, writes `launcher.log` (one file), starts the next batch.
 
 ## Limit rules (owner, 2026-12-12 - these REPLACE the older "window he works in is not closed" rule of 3.3-3.12)
@@ -47,7 +47,7 @@ name from the address and talks to `http://127.0.0.1:8765` (/ping, /limit, /log)
 ## Install / run
 Load `extension/` in every profile (same folder for all; after replacing its files, the log line `walk started (extension vX)` shows which version really ran) (chrome://extensions -> Developer mode -> Load unpacked).
 Remove the old claude_background_continue extension (double clicks). Close Chrome, then double-click `launcher.bat` (it runs `py launcher.py` in its own folder and keeps the window open so errors stay visible; same `py` command the old .bat used).
-`BATCH_SIZE` is 3 (owner, 2026-12-07). Run, then send `launcher.log` for review.
+`BATCH_SIZE` is 1 since 3.18 (owner, 2026-12-13; it was 3 from 2026-12-07). Run, then send `problems.log` (3.20; only the problem lines) or `launcher.log` for review.
 
 ## Status / known risks
 - Real Windows runs: 2026-12-04 (v1.7, 10 profiles) and 2026-12-10 (v3.6, 34 profiles; see the 3.7 entry at the end). Limit text is matched in English only.
