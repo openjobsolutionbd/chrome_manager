@@ -1,4 +1,4 @@
-# launcher.py (v3.18)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3).
+# launcher.py (v3.19)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -24,10 +24,14 @@ if BATCH_SIZE == 1:
     NO_EXTENSION_SECONDS = NO_EXTENSION_KNOWN_SECONDS = 90
     PROFILE_SILENT_SECONDS = 120
     PROFILE_MAX_SECONDS = 5 * 60
+NET_SLOW_MS = 1500         # 3.19 (owner: fast, wait longer ONLY when the internet is slow): connect to claude.ai slower than this (or no connect) = slow internet
+NET_SLOW_EXTRA_SECONDS = 90  # 3.19: a profile that is about to be given up gets this much more time, once, if the internet is slow
+REMEMBER_RESET_TIMES = True  # 3.19 (owner): a profile that is waiting for its limit reset is NOT opened again when the launcher is started anew; its time is kept in reset_plan.json
 PORT = 8765
 URL = "https://claude.ai/chats"  # 3.1: the first tab opens the chat list directly (before: /new + "View all")
 PROFILES = []              # empty = all profiles found in Chrome; or e.g. ["Default", "Profile 1"]
 LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "launcher.log")
+PLAN_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reset_plan.json")  # 3.19: profile -> when it is opened again (survives a restart of the launcher)
 LOG_KEEP_DAYS = 3          # 2.8: at every start, log lines older than this many days are deleted
 LOG_MAX_BYTES = 1_000_000  # 2.8: and the log is cut to its newest ~1 MB if it is still bigger
 RAM_LIMIT_PERCENT = 70     # 3.0: PC memory (RAM) used at or above this -> do NOT open the next batch, wait until it is below (3.6: 80 -> 70, owner)
@@ -187,10 +191,66 @@ def schedule_reset(p, text):
     log(p, f"will be opened again at {time.strftime('%d %b %H:%M', time.localtime(at))} ({note}){' - try ' + str(tries + 1) if tries else ''}")
 
 
+_plan_written = None
+
+
+def save_plan():
+    """3.19: writes the waiting profiles (profile -> time, tries) to reset_plan.json, only when something changed. A profile that is already
+    re-opened and being watched is NOT written: if the launcher stops then, that profile is simply opened normally at the next start.
+    Never raises (a failed write must not stop the loop)."""
+    global _plan_written
+    try:
+        with lock:
+            data = {p: {"at": e["at"], "tries": e["tries"]} for p, e in reset_due.items() if not e.get("reopened_at")}
+        text = json.dumps(data, indent=1, sort_keys=True)
+        if text == _plan_written:
+            return
+        tmp = PLAN_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, PLAN_FILE)
+        _plan_written = text
+    except Exception as e:
+        log("", f"could not save {os.path.basename(PLAN_FILE)} (going on): {type(e).__name__}: {e}")
+
+
+def load_plan(profiles):
+    """3.19 (owner, 2026-12-13): at start-up, profiles that were waiting for their limit reset are NOT opened with the others (opening them
+    before their reset time is pointless). Their time goes back into reset_due; reset_loop opens each one at its time (a time already passed = at once).
+    Returns the profiles to skip. A missing, broken or old file simply means: nothing to skip."""
+    if not REMEMBER_RESET_TIMES:
+        return []
+    try:
+        with open(PLAN_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return []
+    except Exception as e:
+        log("", f"{os.path.basename(PLAN_FILE)} could not be read (ignored, all profiles are opened): {type(e).__name__}: {e}")
+        return []
+    now = time.time()
+    skipped = []
+    with lock:
+        for p, e in (data.items() if isinstance(data, dict) else []):
+            try:
+                at, tries = float(e["at"]), int(e["tries"])
+            except Exception:
+                continue
+            if p not in profiles or p in reset_due or at > now + 3 * 86400:
+                continue  # unknown profile, or a time that cannot be right
+            reset_due[p] = {"at": at, "tries": tries}
+            skipped.append(p)
+    for p in skipped:
+        at = reset_due[p]["at"]
+        log(p, "was waiting for its limit reset -> NOT opened now; " + ("opens again at " + time.strftime("%d %b %H:%M", time.localtime(at)) if at > now else "its time has already passed, opens again in a few seconds"))
+    return skipped
+
+
 def reset_loop(chrome):
     """3.13: opens the profiles whose time has come, up to BATCH_SIZE at a time, and waits for that group before the next one."""
     while True:
         time.sleep(5)
+        save_plan()  # 3.19
         try:
             reset_step(chrome)
         except Exception as e:  # one bad step must never end the loop: the re-openings would silently stop
@@ -528,6 +588,34 @@ def pc_health():
     return ", ".join(parts)
 
 
+def net_slow():
+    """3.19: (True/False, text). Is the internet slow? One TCP connect to claude.ai (max 4 s). Read-only. Called when a profile is about to be given up:
+    fast internet -> give up at once (speed); slow internet -> the profile gets NET_SLOW_EXTRA_SECONDS more, once."""
+    try:
+        t = time.time()
+        socket.create_connection(("claude.ai", 443), timeout=4).close()
+        ms = 1000 * (time.time() - t)
+        return ms > NET_SLOW_MS, f"connect to claude.ai {ms:.0f} ms"
+    except Exception as e:
+        return True, f"claude.ai NOT reachable in 4 s ({type(e).__name__})"
+
+
+def give_up_reason(s, now, wait_limit):
+    """3.19: why this profile would be given up right now ('noext' / 'silent' / 'max'), or None. Same rules as before 3.19, plus the one-time
+    extra time (s['extra']) a profile gets when the internet is slow."""
+    if s["finished"]:
+        return None
+    extra = s.get("extra", 0)
+    if s["hello"] is None:
+        return "noext" if now - s["launched"] > wait_limit + extra else None
+    quiet = now - (s.get("last_ping") or s["hello"])
+    if quiet > PROFILE_SILENT_SECONDS + extra:
+        return "silent"
+    if now - s["hello"] > PROFILE_MAX_SECONDS + extra:
+        return "max"
+    return None
+
+
 def wait_for_ram():
     """3.0 (owner, 2026-12-08): while the PC is too busy the next batch is not opened. 3.6 (owner, 2026-12-10): RAM AND processor,
     70 % each. The launcher keeps running (limit messages and pings of the open profiles are still handled) and goes on as
@@ -761,10 +849,12 @@ def main():
 
     trim_log()
     chrome = find_chrome()
-    threading.Thread(target=reset_loop, args=(chrome,), daemon=True).start()  # 3.13: opens limit profiles again after their reset time
     remaining = find_profiles()
+    waiting = load_plan(remaining)  # 3.19: profiles still waiting for their limit reset are not opened now
+    remaining = [p for p in remaining if p not in waiting]
     close_old_chrome()  # 3.2: only after chrome.exe and the profile list were found, so a launcher that stops early has not closed anything
-    log("", f"===== START: {len(remaining)} profiles, batch size {BATCH_SIZE} =====")
+    threading.Thread(target=reset_loop, args=(chrome,), daemon=True).start()  # 3.13: opens limit profiles again after their reset time (3.19: started after the old Chrome was closed)
+    log("", f"===== START: {len(remaining)} profiles, batch size {BATCH_SIZE}" + (f"; {len(waiting)} more wait for their limit reset" if waiting else "") + " =====")
     if check_extensions(remaining):
         log("", "starting now (no waiting); the profiles above will not work until the extension is fixed")
     results = {}
@@ -798,29 +888,34 @@ def main():
             time.sleep(0.3)  # 2.6: was 2; 3.18: 0.3 (no waiting between profiles)
             now = time.time()
             went_silent = []  # 3.12: profiles that were given up on in this pass (the PC check is logged after the lock is released)
+            # 3.19: before a profile is given up, ask ONCE (outside the lock) whether the internet is slow; slow = it gets a little more time
+            net = None
+            if any(give_up_reason(state[p], now, NO_EXTENSION_KNOWN_SECONDS if p in known_missing else NO_EXTENSION_SECONDS) and not state[p].get("extra") for p in batch):
+                net = net_slow()
             with lock:
                 for p in batch:
                     s = state[p]
                     wait_limit = NO_EXTENSION_KNOWN_SECONDS if p in known_missing else NO_EXTENSION_SECONDS
-                    if not s["finished"] and s["hello"] is not None:
-                        # 3.7: real log 2026-12-10: Profile 29 said hello, opened its chat tab and was never heard of again; the batch
-                        # waited ~56 min and 4 profiles were never opened. PROFILE_MAX_SECONDS was only checked when a ping ARRIVED,
-                        # so a silent profile was never timed out. Now the loop checks it, and also the silence itself.
+                    why = give_up_reason(s, now, wait_limit)
+                    if why and net and net[0] and not s.get("extra") and p not in known_missing:
+                        s["extra"] = NET_SLOW_EXTRA_SECONDS
+                        log(p, f"the internet is slow ({net[1]}) - this profile gets {NET_SLOW_EXTRA_SECONDS} s more before it is given up")
+                        continue
+                    if why == "silent":
                         quiet = now - (s.get("last_ping") or s["hello"])
-                        if quiet > PROFILE_SILENT_SECONDS:
-                            s["finished"] = True
-                            s["result"] = "stuck"
-                            went_silent.append(p)
-                            log(p, f"STUCK: no sign of life for {int(quiet)} s (no ping) - left open, the next batch goes on (if it answers later it counts as late)")
-                        elif now - s["hello"] > PROFILE_MAX_SECONDS:
-                            s["finished"] = True
-                            s["result"] = "stuck"
-                            log(p, f"STUCK: still not finished after {PROFILE_MAX_SECONDS // 60} min - left open, the next batch goes on")
-                    if not s["finished"] and s["hello"] is None and now - s["launched"] > wait_limit:
+                        s["finished"] = True
+                        s["result"] = "stuck"
+                        went_silent.append(p)
+                        log(p, f"STUCK: no sign of life for {int(quiet)} s (no ping) - left open, the next batch goes on (if it answers later it counts as late)")
+                    elif why == "max":
+                        s["finished"] = True
+                        s["result"] = "stuck"
+                        log(p, f"STUCK: still not finished after {PROFILE_MAX_SECONDS // 60} min - left open, the next batch goes on")
+                    elif why == "noext":
                         s["finished"] = True
                         s["result"] = "no extension"
                         went_silent.append(p)
-                        log(p, f"no answer from the extension after {wait_limit} s - not installed in this profile, or the page is very slow")
+                        log(p, f"no answer from the extension after {wait_limit + s.get('extra', 0)} s - not installed in this profile, or the page is very slow")
                 all_done = all(state[p]["finished"] for p in batch)
                 silent = [p for p in batch if not state[p]["finished"] and state[p]["hello"] is None and now - state[p]["launched"] > PROBE_AFTER_SECONDS]
                 others_ok = all(state[p]["finished"] or state[p]["hello"] is not None or p in silent for p in batch)

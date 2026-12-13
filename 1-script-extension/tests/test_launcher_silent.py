@@ -3,11 +3,12 @@ import os, sys, time, threading, urllib.request, urllib.parse, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import launcher as L
 
-L.LOG_FILE = os.path.join(tempfile.mkdtemp(), "sim.log")
+L.LOG_FILE = os.path.join(tempfile.mkdtemp(), "sim.log"); L.PLAN_FILE = os.path.join(tempfile.mkdtemp(), "plan.json")
 L.PORT = 18765; L.STAY_ALIVE_AFTER_FINISH = False; L.LAUNCH_GAP = 0; L.WAIT_AFTER_CLICKS = 1; L.PROFILE_SILENT_SECONDS = 6
 L.find_chrome = lambda: "fake"; L.find_profiles = lambda: ["A", "B", "C", "D", "E"]
 L.close_old_chrome = lambda: None; L.check_extensions = lambda ps: False
 L.wait_for_ram = lambda: None; L.trim_log = lambda: None
+L.net_slow = lambda: (False, "fake: fast internet")  # 3.19: no real network in the test
 
 
 def ping(p, done=0):
