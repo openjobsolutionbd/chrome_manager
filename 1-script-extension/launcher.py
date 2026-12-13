@@ -1,4 +1,4 @@
-# launcher.py (v3.19)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
+# launcher.py (v3.20)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -32,6 +32,16 @@ URL = "https://claude.ai/chats"  # 3.1: the first tab opens the chat list direct
 PROFILES = []              # empty = all profiles found in Chrome; or e.g. ["Default", "Profile 1"]
 LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "launcher.log")
 PLAN_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reset_plan.json")  # 3.19: profile -> when it is opened again (survives a restart of the launcher)
+PROBLEM_FILE = None        # 3.20: None = problems.log next to launcher.log. It holds only the problem lines of launcher.log (the "problem diary"), so one small file is enough for a diagnosis
+PROBLEM_DIARY = True       # 3.20 (owner): False = no diary file at all
+PROBLEM_KEEP_DAYS = 14     # 3.20: diary lines older than this are deleted (at start and when the file gets big)
+PROBLEM_MAX_BYTES = 300_000  # 3.20: the diary is cut to its newest part when it is bigger than this
+PROBLEM_REPEAT_SECONDS = 300  # 3.20: the same problem line of the same profile is written only once per this many seconds
+PROBLEM_MARKERS = (        # 3.20: a log line that contains one of these also goes into the diary
+    "PROBLEM:", "STUCK", "STOP:", "TIMEOUT", "GIVING UP", "no answer from the extension", "extension answered late",
+    "Text seen:", "not a banner", "DIAG:", "Windows refused", "focus guard could not start", "could not open a chat tab",
+    "NOT loaded", "NOT installed", "PC check", "limit-like text",
+)
 LOG_KEEP_DAYS = 3          # 2.8: at every start, log lines older than this many days are deleted
 LOG_MAX_BYTES = 1_000_000  # 2.8: and the log is cut to its newest ~1 MB if it is still bigger
 RAM_LIMIT_PERCENT = 70     # 3.0: PC memory (RAM) used at or above this -> do NOT open the next batch, wait until it is below (3.6: 80 -> 70, owner)
@@ -77,6 +87,73 @@ def log(p, msg):
         with open(LOG_FILE, "a", encoding="utf-8") as f:
             f.write(line + "\n")
     except OSError:
+        pass
+    diary(line, msg)
+
+
+def problem_path():
+    return PROBLEM_FILE or os.path.join(os.path.dirname(LOG_FILE), "problems.log")
+
+
+_diary_lock = threading.Lock()  # its own lock (NOT `lock`: log() is also called while `lock` is held)
+_diary_seen = {}                # (profile text, start of message) -> time it was last written
+
+
+def diary(line, msg, force=False):
+    """3.20: copies problem lines (see PROBLEM_MARKERS) of launcher.log into problems.log, the same text, so the owner can hand
+    over this one small file. Never changes anything else; any error here is swallowed, the launcher must not notice it."""
+    try:
+        if not PROBLEM_DIARY:
+            return
+        if not force and not any(m in msg for m in PROBLEM_MARKERS):
+            return
+        now = time.time()
+        key = line[20:140] if not force else None  # time stamp cut off: the same text again within a short time is not written twice
+        with _diary_lock:
+            if key is not None:
+                if now - _diary_seen.get(key, 0) < PROBLEM_REPEAT_SECONDS:
+                    return
+                _diary_seen[key] = now
+                if len(_diary_seen) > 500:
+                    _diary_seen.clear()
+            with open(problem_path(), "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+            if os.path.getsize(problem_path()) > PROBLEM_MAX_BYTES:
+                trim_problems()
+    except Exception:
+        pass
+
+
+def trim_problems():
+    """3.20: keeps problems.log small: drops lines older than PROBLEM_KEEP_DAYS, then keeps only the newest PROBLEM_MAX_BYTES * 2/3.
+    A failure here leaves the file as it is."""
+    try:
+        if not os.path.exists(problem_path()):
+            return
+        with open(problem_path(), encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+        cutoff = time.time() - PROBLEM_KEEP_DAYS * 86400
+        keep, ok = [], True
+        for ln in lines:
+            try:
+                ok = time.mktime(time.strptime(ln[:19], "%Y-%m-%d %H:%M:%S")) >= cutoff
+            except ValueError:
+                pass  # a line without a time stamp stays with the line before it
+            if ok:
+                keep.append(ln)
+        limit = PROBLEM_MAX_BYTES * 2 // 3 if sum(len(x.encode("utf-8")) + 1 for x in keep) > PROBLEM_MAX_BYTES else PROBLEM_MAX_BYTES
+        size, start = 0, len(keep)
+        while start > 0 and size + len(keep[start - 1].encode("utf-8")) + 1 <= limit:
+            start -= 1
+            size += len(keep[start].encode("utf-8")) + 1
+        keep = keep[start:]
+        if len(keep) == len(lines):
+            return
+        tmp = problem_path() + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write("\n".join(keep) + ("\n" if keep else ""))
+        os.replace(tmp, problem_path())
+    except Exception:
         pass
 
 
@@ -848,6 +925,9 @@ def main():
         threading.Thread(target=focus_guard_loop, daemon=True).start()  # 3.9: new windows must not steal the front
 
     trim_log()
+    trim_problems()  # 3.20
+    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.20 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
+    diary(_start, _start, force=True)  # 3.20: marks where each run begins in problems.log
     chrome = find_chrome()
     remaining = find_profiles()
     waiting = load_plan(remaining)  # 3.19: profiles still waiting for their limit reset are not opened now

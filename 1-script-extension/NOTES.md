@@ -1,4 +1,4 @@
-# Section 1: Claude Limit Closer - notes (extension v3.19, launcher.py v3.19)
+# Section 1: Claude Limit Closer - notes (extension v3.20, launcher.py v3.20)
 
 Shared rules (how to work in this repo, how to talk to the owner): `../NOTES.md`. File paths below are relative to this folder.
 
@@ -27,6 +27,8 @@ continues paused chats, and closes a profile ONLY when the free limit is hit (2.
 | `extension/content.js` | walks the chat list, clicks Continue / Try again, looks for the limit text |
 | `extension/background.js` | does the waiting (covered windows keep correct time), talks to launcher.py, opens chat tabs, closes windows |
 | `extension/manifest.json` | extension identity and permissions (version = launcher.py version) |
+| `problems.log` | 3.20: problem diary written by launcher.py (only the problem lines of `launcher.log`, git-ignored); the owner hands this over first |
+| `KNOWN_PROBLEMS.md` | 3.20: past problems (symptom -> cause -> fix/status); Claude reads it before diagnosing a log; add a line for every new problem |
 
 ## Extension flow (1.8, 3.1)
 1. First tab (3.1: launcher opens `https://claude.ai/chats` directly): page fully loaded -> chat list: wait 1 s and until the list is stable. No "View all" click on the list page (the old path /new -> "View all" -> list is still there for a page that is not the list: 2.7 s + 3.25 s waits). A list page starts a walk ONLY if its address carries `#cm=` (a chat list the owner opens by hand never starts a walk).
