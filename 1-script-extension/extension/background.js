@@ -109,6 +109,57 @@ async function closeAll() {
 
 const q = (s) => encodeURIComponent(s || "");
 
+// 3.21 (DIAGNOSIS ONLY, changes nothing): the real log of 2026-12-13 shows profiles whose first tab stopped pinging right after the chat tabs
+// were opened (launcher.py: "STUCK: no sign of life for 120 s (no ping)") although RAM, CPU and internet were fine, and that worked normally
+// later. The reason is not known. When the pings stop for PING_SILENT_MS while a walk is running, ONE log line says what the first tab, the chat
+// tabs and the window look like at that moment (tab status, in front, discarded; window focused/state; how long this background script runs:
+// a small number = it was restarted). It clicks nothing, closes nothing, opens nothing; every error in it is swallowed.
+const PING_SILENT_MS = 15000;          // no ping for this long = write the line
+const PING_WATCH_EVERY_MS = 5000;      // how often the silence is checked
+const PING_WATCH_MAX_MS = 10 * 60 * 1000; // a watch ends by itself after this long
+const WORKER_STARTED = Date.now();
+let pingWatch = null;
+function stopPingWatch() {
+  try {
+    if (pingWatch) { clearInterval(pingWatch.timer); clearTimeout(pingWatch.cap); }
+  } catch (e) {}
+  pingWatch = null;
+}
+function startPingWatch(profile, firstTabId, winId, chatTabIds) {
+  try {
+    stopPingWatch();
+    const w = { profile, firstTabId, winId, chatTabIds, startedAt: Date.now() };
+    pingWatch = w;
+    w.cap = setTimeout(() => { if (pingWatch === w) stopPingWatch(); }, PING_WATCH_MAX_MS);
+    w.timer = setInterval(async () => {
+      try {
+        if (pingWatch !== w) return;
+        const silent = Date.now() - Math.max(lastPing, w.startedAt);
+        if (silent < PING_SILENT_MS) return;
+        stopPingWatch(); // one line per watch
+        const tabInfo = async (id) => {
+          try {
+            const t = await chrome.tabs.get(id);
+            return `status=${t.status}, in front=${!!t.active}, discarded=${!!t.discarded}`;
+          } catch (e) {
+            return "tab is gone";
+          }
+        };
+        let win = "?";
+        try { const x = await chrome.windows.get(winId); win = `${x.focused ? "focused" : "not focused"}, ${x.state}`; } catch (e) { win = "window is gone"; }
+        const chats = [];
+        for (let i = 0; i < (chatTabIds || []).length; i++) chats.push(`chat tab ${i + 1}: ${await tabInfo(chatTabIds[i])}`);
+        const line = `ping silent for ${Math.round(silent / 1000)} s while the walk runs (diagnosis only): first tab: ${await tabInfo(firstTabId)}; ${chats.join("; ") || "no chat tab id"}; window: ${win}; background script running for ${Math.round((Date.now() - WORKER_STARTED) / 1000)} s`;
+        call(`/log?profile=${q(profile)}&msg=${q(line)}`);
+      } catch (e) {}
+    }, PING_WATCH_EVERY_MS);
+  } catch (e) {}
+}
+try {
+  // the first tab was closed (normal end of the walk) or the whole window is gone: nothing to watch any more
+  chrome.tabs.onRemoved.addListener((id) => { if (pingWatch && pingWatch.firstTabId === id) stopPingWatch(); });
+} catch (e) {}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const winId = sender.tab && sender.tab.windowId;
 
@@ -166,6 +217,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     // batch), waits at most 0.6 s for the answer (2.6; was 1.5 s), then closes whether or not launcher.py answered.
     // Only a tab that carries a profile name (opened by launcher.py) may close Chrome.
     // 3.13: no window is kept any more (the line also carries the reset time, launcher.py plans the re-opening from it).
+    stopPingWatch(); // 3.21: the profile closes now, pings will stop (normal)
     if (msg.profile) {
       const told = call(`/limit?profile=${q(msg.profile)}&line=${q(msg.line)}`);
       Promise.race([told, new Promise((r) => setTimeout(r, 600))]).then(() => closeAll());
@@ -174,6 +226,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg.type === "ping") {
     lastPing = Date.now();
+    if (msg.done) stopPingWatch(); // 3.21: the walk is over, nothing to watch
     // 2.9: launcher.py never says "close" any more. A profile is closed only by the limit message (above).
     const tabId = sender.tab && sender.tab.id, tabWin = sender.tab && sender.tab.windowId;
     call(`/ping?profile=${q(msg.profile)}&done=${msg.done ? 1 : 0}&status=${q(msg.status)}`).then(async (reply) => {
@@ -201,10 +254,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // 3.9/3.10: if the owner is working in this window right now (typed in the last minute, or the window has the focus), the new chat tabs
       // open in the background (not in front of his tab)
       const front = !MINIMIZE_NEW_WINDOWS && !!msg.activeFirst && !(await ownerTypedRecently(winId)) && !(await windowFocused(winId));
+      const chatTabIds = [];
       const r = await Promise.all(
         msg.urls.map((url, i) =>
           chrome.tabs.create({ windowId: winId, url, active: front && i === 0 }).then(
-            () => 1,
+            (t) => { try { if (t && t.id != null) chatTabIds[i] = t.id; } catch (e) {} return 1; }, // 3.21: only the tab id is kept (for the diagnosis line)
             (e) => {
               // 2.7: the reason used to be thrown away, so the log only said "0 of N chat tabs could be opened"
               call(`/log?profile=${q(msg.profile)}&msg=${q("could not open a chat tab: " + ((e && e.message) || e))}`);
@@ -213,6 +267,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           )
         )
       );
+      if (sender.tab && sender.tab.id != null && msg.profile) startPingWatch(msg.profile, sender.tab.id, winId, chatTabIds.filter((x) => x != null)); // 3.21
       sendResponse(r.reduce((a, b) => a + b, 0));
     })();
     return true;
