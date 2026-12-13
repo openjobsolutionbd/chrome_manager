@@ -25,6 +25,10 @@ L.log("Profile 3", "STUCK: no sign of life for 120 s (no ping) - left open")
 L.log("Profile 5", "STUCK: no sign of life for 120 s (no ping) - left open")
 assert rd(L.PROBLEM_FILE).count("STUCK") == 2, rd(L.PROBLEM_FILE)
 
+# 2a. 3.21: the extension's "ping silent" line reaches the diary
+L.log("Profile 8", "ping silent for 16 s while the walk runs (diagnosis only): first tab: status=complete")
+assert "ping silent" in rd(L.PROBLEM_FILE)
+
 # 2b. summary / reset lines are in the diary; lines that differ only after 150 characters are NOT treated as repeats
 L.log("-", "===== FINISHED: {'open': 3} =====")
 L.log("-", "CHECK these profiles (see the lines above): B")
