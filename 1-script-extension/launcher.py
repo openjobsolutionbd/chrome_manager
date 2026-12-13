@@ -1,4 +1,4 @@
-# launcher.py (v3.17)  -  opens Chrome profiles in batches of 3.
+# launcher.py (v3.18)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3).
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -8,9 +8,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
 # ---------------- settings ----------------
-BATCH_SIZE = 3             # profiles opened together
-WAIT_AFTER_CLICKS = 2      # all chats / Continue clicks finished -> wait 2 seconds -> profile counts as done and the next batch may start (2.9: the profile is NOT closed)
-LAUNCH_GAP = 2             # seconds between opening two profiles
+BATCH_SIZE = 1             # profiles opened together. 3.18 (owner, 2026-12-13): ONE profile, checked fast, then the next (was 3)
+WAIT_AFTER_CLICKS = 0      # all chats / Continue clicks finished -> wait this many seconds -> profile counts as done and the next one may start (2.9: the profile is NOT closed; 3.18: 2 -> 0, owner: no waiting)
+LAUNCH_GAP = 0.5           # seconds between opening two profiles (3.18: 2 -> 0.5)
 NO_EXTENSION_SECONDS = 300 # 3.3 (was 600): slow internet: wait this long for the page to start before calling the extension missing
 PROBE_AFTER_SECONDS = 90   # 3.3: the last profile(s) of a batch have not answered for this long -> open ONE profile of the next batch as a test
 PROBE_WAIT_SECONDS = 90    # 3.3: how long the test profile gets to answer (answers = the internet is fine, only the stuck profile is slow)
@@ -18,6 +18,12 @@ NO_EXTENSION_KNOWN_SECONDS = 180  # profiles the start-up check already found WI
 PROFILE_MAX_SECONDS = 45 * 60
 PROFILE_SILENT_SECONDS = 10 * 60  # 3.7: a profile that has said hello but sends NO ping for this long is dead or stuck (the first tab pings every second, at worst once a minute) -> left open, the batch goes on
 BATCH_MAX_SECONDS = 60 * 60
+if BATCH_SIZE == 1:
+    # 3.18: with ONE profile at a time a silent profile would hold up everything behind it (before: 3 waited together). So it is given up sooner;
+    # it stays open and its work goes on by itself, and if it answers later it counts as "late" (nothing is lost, only the waiting is).
+    NO_EXTENSION_SECONDS = NO_EXTENSION_KNOWN_SECONDS = 90
+    PROFILE_SILENT_SECONDS = 120
+    PROFILE_MAX_SECONDS = 5 * 60
 PORT = 8765
 URL = "https://claude.ai/chats"  # 3.1: the first tab opens the chat list directly (before: /new + "View all")
 PROFILES = []              # empty = all profiles found in Chrome; or e.g. ["Default", "Profile 1"]
@@ -311,7 +317,7 @@ class Handler(BaseHTTPRequestHandler):
                     if done and s.get("done_at") is None:
                         s["done_at"] = now
                         s["status"] = (q.get("status") or [""])[0]
-                    if (s.get("done_at") and now - s["done_at"] >= WAIT_AFTER_CLICKS) or now - s["hello"] >= PROFILE_MAX_SECONDS:
+                    if s.get("done_at") and now - s["done_at"] >= WAIT_AFTER_CLICKS:  # 3.18: too long without finishing = "stuck", decided by the batch loop (before it was wrongly counted as "open" here)
                         s["finished"] = True
                         status = s.get("status") or ""
                         if status in ("", "ok", "limit"):
@@ -789,7 +795,7 @@ def main():
             state[p]["launched"] = time.time()
             time.sleep(LAUNCH_GAP)
         while True:
-            time.sleep(1)  # 2.6: was 2
+            time.sleep(0.3)  # 2.6: was 2; 3.18: 0.3 (no waiting between profiles)
             now = time.time()
             went_silent = []  # 3.12: profiles that were given up on in this pass (the PC check is logged after the lock is released)
             with lock:
@@ -864,7 +870,7 @@ def main():
         if left:
             # 2.9: nothing is closed by force any more (it would also close the profiles left open on purpose)
             log("", f"left open without a proper finish: {', '.join(left)}")
-        time.sleep(2)  # 2.6: was 5
+        time.sleep(0.3)  # 2.6: was 5; 3.18: 0.3
     for p in results:
         # 3.4/3.5: a profile that answered after its batch was closed ("late"), and what became of it afterwards
         if results[p] in ("stuck", "no extension", "late") and state[p]["result"] in ("late", "limit", "open"):

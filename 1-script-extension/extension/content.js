@@ -308,12 +308,12 @@
     const t0 = Date.now();
     let last = -1, same = 0;
     while (Date.now() - t0 < T.maxLoad) {
-      await sleep(1000);
+      await sleep(500); // 3.18: 1000 -> 500 (same check, half the waiting: the list counts as loaded when the number of chats is the same 3 times in a row)
       if (!onListPage()) return; // 3.2: sent away from the list (for example to the login page): do not wait for chats that will never come
       const n = chatLinks().length;
       same = n > 0 && n === last ? same + 1 : 0;
       last = n;
-      if (same >= 2) return;
+      if (same >= 3) return;
     }
   }
 
@@ -321,16 +321,16 @@
   const T = {
     fastPoll: 300,        // 2.6: chat tab: check for limit text / Continue this often while the page loads
     beforeViewAll: 1500,  // /new page -> click "View all" (2.6: 2700 -> 1500)
-    firstList: 1000,      // list page -> open the chats (2.6: 3250 -> 1000; waitListLoaded checks the list really loaded)
+    firstList: 300,       // list page -> open the chats (2.6: 3250 -> 1000; 3.18: 300; waitListLoaded checks the list really loaded)
     findContinue: 12000,  // loaded chat WITH paused/limit text but no button yet: keep looking this long (in the 1.7 log a button appeared late)
-    findQuick: 6000,      // 2.6: loaded chat with NO paused/limit text at all: give up after this long (real log 2026-12-07: 54 of 56 chats had no button and each waited 13 s)
+    findQuick: 1000,      // loaded chat with NO paused/limit text at all: leave after this long (2.6: 13 -> 6 s; 3.18 owner: speed, 6 -> 1 s). A button that shows up later is clicked by the always-on watcher, which keeps running in the tab
     afterContinue: 6750,  // Continue clicked -> check the button again
     maxTabs: 480000,      // longest wait for one group of chat tabs to finish (2.4: 180 -> 480 s; must be longer than maxLoad + the Continue search)
-    tabsAtOnce: 1,        // chats opened together. 1 = one after another, each in front (loads fast). Higher = more at once, in the background (slow)
+    tabsAtOnce: 5,        // chats opened together (3.18 owner: speed; was 1 = one after another). The first is in front, the others in the background; since 3.3 the Chrome flags keep background tabs at full speed (real log 2026-12-12: hidden chat tabs loaded in 8-12 s and the watcher clicked in them)
     maxLoad: 300000,      // slow internet: wait up to this long for a page to load (2.4: 90 -> 300 s)
     maxPage: 600000,      // slow internet: first page / "View all" / chat list may take this long (2.4: 60-90 -> 600 s)
     loadNoTitle: 20000,   // chat title never changed: accept the page as loaded after this long
-    stableMs: 1500,       // page text unchanged for this long (and readyState complete) = chat loaded
+    stableMs: 800,        // page text unchanged for this long (and readyState complete) = chat loaded (3.18: 1500 -> 800)
   };
 
   // the walk could not go on: write it to the log and give launcher.py the reason
@@ -388,7 +388,7 @@
       const end = Date.now() + T.maxTabs;
       let done = 0;
       while (Date.now() < end) {
-        await sleep(500);
+        await sleep(250); // 3.18: 500 -> 250
         if (limitShown()) return "limit";
         done = (await ask({ type: "jobCount", run, total: upTo })) || 0;
         if (done >= upTo) break;
@@ -439,22 +439,9 @@
     if (!b) return log(`${tag}: no Continue button`);
     press(b);
     lastContinueClick = Date.now();
-    // 2.6: leave as soon as the button is gone (fast connection); only if it is still there after
-    // T.afterContinue (slow connection) is it clicked once more
-    if (await waitFor(() => !findContinue(), T.afterContinue)) {
-      log(`${tag}: Continue clicked (button gone after ${Math.round((Date.now() - lastContinueClick) / 100) / 10} s)`);
-      await sleep(500);
-      return;
-    }
-    const again = findContinue();
-    if (again) {
-      press(again);
-      lastContinueClick = Date.now();
-      log(`${tag}: Continue clicked, was still there, clicked again`);
-      await waitFor(() => !findContinue(), 3000);
-    } else {
-      log(`${tag}: Continue clicked`);
-    }
+    // 3.18 (owner): NO waiting after a click: click, report, go on. (2.6-3.17 waited up to 6.75 s for the button to disappear.)
+    // This tab stays open and the always-on watcher (below) checks again after 6 s and clicks once more if the button is still there.
+    log(`${tag}: Continue clicked`);
   }
 
   if (JOB) {
@@ -478,6 +465,8 @@
             walking = false;
             walkDone = true;
             send({ type: "walkFinished" }); // 3.4: from now on this window's walk counts as complete (not repeated)
+            // 3.18: tell launcher.py at once (the next ping would come up to 1 s later)
+            send({ type: "ping", profile: PROFILE, done: true, status: walkStatus, closeMe: walkStatus === "ok" && openedChats > 0 });
           });
       else {
         // 2.7: this window already did its walk (the page was reloaded in the middle of it, or a second
