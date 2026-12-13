@@ -1,4 +1,4 @@
-# ১. Script + Browser Extension — Claude Limit Closer (Extension v3.19, launcher.py v3.19)
+# ১. Script + Browser Extension — Claude Limit Closer (Extension v3.20, launcher.py v3.20)
 
 > এই ফাইলটি প্রতিটি পরিবর্তনের সাথে সাথে আপডেট করতে হয় (নিয়ম: `../NOTES.md`-এর একদম উপরে)।
 
@@ -45,6 +45,8 @@ Chrome-এর অনেকগুলো প্রোফাইলে claude.ai ল
 - `PROFILES` — ফাঁকা থাকলে সব প্রোফাইল; নির্দিষ্ট করতে যেমন `["Default", "Profile 1"]`
 
 ## Continue চাপা না পড়লে
+(৩.২০) লঞ্চারের পাশে `problems.log` নামে ছোট একটা ফাইলও তৈরি হয়: এতে শুধু সমস্যার লাইন থাকে। সমস্যা হলে আগে এই ফাইলটা Claude-কে দিন।
+
 `launcher.log`-এ `DIAG:` দিয়ে শুরু হওয়া লাইন খুঁজুন। ওখানে লেখা থাকে পেজে আসলে কী কী বাটন ছিল। লাইনটা Claude-কে দেখান।
 
 ## লগে কী দেখবেন
