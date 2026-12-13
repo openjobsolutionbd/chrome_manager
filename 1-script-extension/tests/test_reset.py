@@ -32,7 +32,7 @@ for text, want in cases:
 print("reset time parser: OK")
 
 # ---- 2. plan + re-open: limit -> opened again after (reset + extra) -> still limit -> retry -> finishes ----
-L.LOG_FILE = os.path.join(tempfile.mkdtemp(), "sim.log")
+L.LOG_FILE = os.path.join(tempfile.mkdtemp(), "sim.log"); L.PLAN_FILE = os.path.join(tempfile.mkdtemp(), "plan.json")
 L.PORT = 18766; L.STAY_ALIVE_AFTER_FINISH = False; L.LAUNCH_GAP = 0; L.WAIT_AFTER_CLICKS = 1
 L.RESET_EXTRA_SECONDS = 3; L.RESET_RETRY_SECONDS = 3
 L.find_chrome = lambda: "fake"; L.find_profiles = lambda: ["A", "B"]

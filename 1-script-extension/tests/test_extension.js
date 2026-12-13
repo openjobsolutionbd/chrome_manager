@@ -7,13 +7,13 @@ function load({ userAtAgoMs = null, winState = "normal", focused = false, tabsIn
   const h = { listener: null, installed: null, created: [], updates: [], reloaded: [], removed: [], urls: [] };
   const store = { userAt: userAtAgoMs == null ? {} : { 7: Date.now() - userAtAgoMs, ...(h.extra || {}) } };
   const chrome = {
-    runtime: { getManifest: () => ({ version: "3.18" }), getURL: (p) => p, onMessage: { addListener: (f) => (h.listener = f) }, onInstalled: { addListener: (f) => (h.installed = f) }, reload() {} },
+    runtime: { getManifest: () => ({ version: "3.19" }), getURL: (p) => p, onMessage: { addListener: (f) => (h.listener = f) }, onInstalled: { addListener: (f) => (h.installed = f) }, reload() {} },
     alarms: { create() {}, onAlarm: { addListener() {} } },
     storage: { session: { get: async () => store, set: async () => {} }, local: { get: async () => ({}), set: async () => {} } },
     windows: { getAll: async () => [{ id: 1, focused: false }, { id: 2, focused: false }, { id: 3, focused: true }], get: async () => ({ state: winState, focused }), update: async (id, o) => h.updates.push(o), remove: async (id) => h.removed.push(id), onRemoved: { addListener() {} }, onFocusChanged: { addListener() {} } },
     tabs: { create: async (o) => h.created.push(o), query: async () => tabsInWindows, reload: async (id) => h.reloaded.push(id), remove: async () => {}, onRemoved: { addListener() {} } },
   };
-  const ctx = { chrome, fetch: async (u) => (h.urls.push(String(u)), { text: async () => "", json: async () => ({ version: "3.18" }) }), console, setTimeout, Date, encodeURIComponent, URL, Promise, Set, JSON, Math, Object, Array };
+  const ctx = { chrome, fetch: async (u) => (h.urls.push(String(u)), { text: async () => "", json: async () => ({ version: "3.19" }) }), console, setTimeout, Date, encodeURIComponent, URL, Promise, Set, JSON, Math, Object, Array };
   vm.createContext(ctx); vm.runInContext(src, ctx);
   h.store = store; return h;
 }
