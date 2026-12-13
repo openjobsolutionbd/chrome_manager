@@ -22,7 +22,6 @@ continues paused chats, and closes a profile ONLY when the free limit is hit (2.
 ## Files (moved here from the removed section1-blueprint.md, 2026-12-10)
 | File | Job |
 |---|---|
-| `update.bat` | owner double-clicks it: keeps a clone of the repo in `_repo` next to it (fetch + reset --hard origin/main), then copies `extension/` (robocopy /E, never deletes) and `launcher.py`/`launcher.bat` into its own folder; needs Git (+ one GitHub login in the browser, repo is private); does not update itself; English messages only (cmd code page) |
 | `launcher.bat` | runs `launcher.py` with `py` (else `python`); keeps the window open on errors |
 | `launcher.py` | opens profiles, keeps time, starts the next batch, writes `launcher.log`, local server on 127.0.0.1:8765, answers only requests with header `X-CLC: 1` |
 | `extension/content.js` | walks the chat list, clicks Continue / Try again, looks for the limit text |
