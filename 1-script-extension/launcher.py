@@ -19,6 +19,8 @@ PROFILE_MAX_SECONDS = 45 * 60
 PROFILE_SILENT_SECONDS = 10 * 60  # 3.7: a profile that has said hello but sends NO ping for this long is dead or stuck (the first tab pings every second, at worst once a minute) -> left open, the batch goes on
 BATCH_MAX_SECONDS = 60 * 60
 if BATCH_SIZE == 1:
+    # WARNING: with BATCH_SIZE = 1 the four numbers below REPLACE the values set above (NO_EXTENSION_SECONDS, NO_EXTENSION_KNOWN_SECONDS, PROFILE_SILENT_SECONDS,
+    # PROFILE_MAX_SECONDS). To change them, change them HERE; the lines above have no effect while BATCH_SIZE is 1.
     # 3.18: with ONE profile at a time a silent profile would hold up everything behind it (before: 3 waited together). So it is given up sooner;
     # it stays open and its work goes on by itself, and if it answers later it counts as "late" (nothing is lost, only the waiting is).
     NO_EXTENSION_SECONDS = NO_EXTENSION_KNOWN_SECONDS = 90
