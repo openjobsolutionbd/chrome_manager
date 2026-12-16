@@ -1,4 +1,4 @@
-# launcher.py (v3.21)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
+# launcher.py (v3.22)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -44,6 +44,7 @@ PROBLEM_MARKERS = (        # 3.20: a log line that contains one of these also go
     "FINISHED", "CHECK these profiles", "left open without a proper finish",  # the launcher's own summary of a run
     "will be opened again", "opened again after the limit reset",  # reset plan and its result
     "ping silent",  # 3.21: the extension's diagnosis line when the first tab stops pinging
+    "owner kept working",  # 3.22: a profile was opened although the owner was still typing (IDLE_MAX_WAIT_SECONDS passed)
 )
 LOG_KEEP_DAYS = 3          # 2.8: at every start, log lines older than this many days are deleted
 LOG_MAX_BYTES = 1_000_000  # 2.8: and the log is cut to its newest ~1 MB if it is still bigger
@@ -55,6 +56,10 @@ RAM_LOG_SECONDS = 60       # 3.0: how often the waiting is written to the log
 FOCUS_GUARD = True         # 3.9 (owner): a Chrome window opened by this launcher must not take the front from the window you are working in (Windows only; set False to switch off)
 FOCUS_GUARD_SECONDS = 30   # 3.9: after a launch the guard watches this long for the new window grabbing the front
 FOCUS_GUARD_FIRST = 6      # 3.9: ... and only a window that is less than this many seconds old counts as "just opened"
+WAIT_FOR_IDLE = True       # 3.22 (owner): a profile is opened only while you are NOT typing / moving the mouse (Windows only). A new Chrome window takes the front and would catch your keystrokes. False = old behaviour (open at once; the focus guard brings your window back afterwards)
+IDLE_SECONDS = 15          # 3.22: "not working" = no keyboard / mouse input for this many seconds
+IDLE_MAX_WAIT_SECONDS = 10 * 60  # 3.22: if you never stop, the profile is opened anyway after this long (the tool must not wait for ever)
+IDLE_POLL_SECONDS = 0.5    # 3.22: how often the last-input time is looked at while waiting
 RESET_EXTRA_SECONDS = 5 * 60      # 3.13 (owner): a profile that hit the limit is opened again at its reset time PLUS this much
 RESET_RETRY_SECONDS = 5 * 60      # 3.13 (owner): still at the limit when opened again -> try again after this much more
 RESET_MAX_TRIES = 12              # 3.13: after this many failed re-openings of one profile the launcher gives up on it (logged)
@@ -904,8 +909,59 @@ def focus_guard_loop():
         time.sleep(0.1)
 
 
+def idle_seconds():
+    """3.22: seconds since the owner last touched the keyboard or the mouse (Windows: GetLastInputInfo).
+    None = cannot be read (not Windows, or the call failed): then there is no waiting."""
+    try:
+        if os.name != "nt":
+            return None
+        import ctypes
+
+        class LASTINPUTINFO(ctypes.Structure):
+            _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+
+        info = LASTINPUTINFO()
+        info.cbSize = ctypes.sizeof(LASTINPUTINFO)
+        if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):
+            return None
+        k = ctypes.windll.kernel32
+        k.GetTickCount.restype = ctypes.c_uint
+        # both numbers are 32-bit millisecond tick counts that wrap around after 49 days: the subtraction is done modulo 2**32
+        return ((k.GetTickCount() - info.dwTime) & 0xFFFFFFFF) / 1000.0
+    except Exception:
+        return None
+
+
+def wait_for_idle(p):
+    """3.22 (owner, 2026-12-16): a new Chrome window takes the front, and what the owner types until the focus guard has given the front
+    back goes into that new window. So a profile is opened only when there has been no keyboard / mouse input for IDLE_SECONDS.
+    Waits at most IDLE_MAX_WAIT_SECONDS, then opens anyway. Never raises; nothing else (open profiles, pings, limit closing) waits."""
+    if not WAIT_FOR_IDLE:
+        return
+    start, last_log, waited = time.time(), 0.0, False
+    while True:
+        idle = idle_seconds()
+        now = time.time()
+        ago = "?" if idle is None else f"{idle:.0f}"
+        if idle is None or idle >= IDLE_SECONDS:
+            if waited:
+                if idle is None:
+                    log(p, f"owner input time cannot be read any more - opening now (waited {now - start:.0f} s)")
+                else:
+                    log(p, f"owner stopped working (no input for {ago} s) - opening now (waited {now - start:.0f} s)")
+            return
+        if now - start >= IDLE_MAX_WAIT_SECONDS:
+            log(p, f"opening anyway (owner kept working): last input {ago} s ago, waited {now - start:.0f} s")
+            return
+        if not waited or now - last_log >= 60:
+            waited, last_log = True, now
+            log(p, f"owner is working (last keyboard/mouse input {ago} s ago) - this profile waits until there is no input for {IDLE_SECONDS} s (at most {IDLE_MAX_WAIT_SECONDS / 60:.0f} min)")
+        time.sleep(IDLE_POLL_SECONDS)
+
+
 def launch(chrome, p):
     global focus_guard_until
+    wait_for_idle(p)  # 3.22 (owner): not while he is typing; the focus guard time below starts only after the wait
     focus_guard_until = time.time() + FOCUS_GUARD_SECONDS
     subprocess.Popen([
         chrome,
@@ -930,7 +986,7 @@ def main():
     trim_log()
     with _diary_lock:
         trim_problems()  # 3.20 (under the diary lock: the server thread may already be logging)
-    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.21 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
+    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.22 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
     diary(_start, _start, force=True)  # 3.20: marks where each run begins in problems.log
     chrome = find_chrome()
     remaining = find_profiles()
