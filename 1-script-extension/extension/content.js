@@ -86,6 +86,8 @@
   const LIMIT_ANY = [
     /out of (free )?messages.{0,60}?(until|resets?).{0,40}?\d/i,
     /(usage )?limit (reached|resets?)\s*(at|in)\s*\d/i,
+    // 3.23: "Your usage limit resets Dec 18 at 2:10 AM." (owner's screenshot 2026-12-17)
+    /(your )?usage limit (reached|resets?).{0,40}?\d/i,
     // 3.5: three more real texts (owner's screenshots, 2026-12-09)
     /(your )?free messages (return|reset).{0,40}?\d/i,
     /you hit your .{0,20}limit.{0,80}?(resets?|return).{0,40}?\d/i,
@@ -94,6 +96,7 @@
   const LIMIT_BANNER = [
     /^(you are |you're |you\u2019re |you have )?out of (free )?messages.{0,60}?(until|resets?).{0,40}?\d/i,
     /^(usage )?limit (reached|resets?)\s*(at|in)\s*\d/i,
+    /^(your )?usage limit (reached|resets?).{0,40}?\d/i,
     /^(your )?free messages (return|reset).{0,40}?\d/i,
     /^you hit your .{0,20}limit.{0,80}?(resets?|return).{0,40}?\d/i,
     /^usage limit reached\.?$/i,
