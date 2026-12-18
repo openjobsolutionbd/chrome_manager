@@ -1,4 +1,4 @@
-# ১. Script + Browser Extension — Claude Limit Closer (Extension v3.22, launcher.py v3.22)
+# ১. Script + Browser Extension — Claude Limit Closer (Extension v3.23, launcher.py v3.22)
 
 > এই ফাইলটি প্রতিটি পরিবর্তনের সাথে সাথে আপডেট করতে হয় (নিয়ম: `../NOTES.md`-এর একদম উপরে)।
 
@@ -31,8 +31,8 @@ Chrome-এর অনেকগুলো প্রোফাইলে claude.ai ল
 
 ## সেটিং (`launcher.py`-এর উপরে)
 - `BATCH_SIZE` — একসাথে কতগুলো প্রোফাইল (এখন ১ = একটার পর একটা; ৩ লিখলে আগের মতো ৩টি করে)
-- `NO_EXTENSION_SECONDS` — নেট স্লো হলে পেজ শুরু হওয়ার জন্য কত সেকেন্ড অপেক্ষা (এখন ৩০০)। `PROFILE_MAX_SECONDS` — এক প্রোফাইলের সর্বোচ্চ সময় (এখন ৪৫ মিনিট)।
-- `LAUNCH_GAP` — দুইটি প্রোফাইল খোলার মাঝের বিরতি (এখন ২ সেকেন্ড)
+- `NO_EXTENSION_SECONDS` — নেট স্লো হলে পেজ শুরু হওয়ার জন্য কত সেকেন্ড অপেক্ষা (এখন ৯০; `BATCH_SIZE` ৩ করলে ৩০০)। `PROFILE_MAX_SECONDS` — এক প্রোফাইলের সর্বোচ্চ সময় (এখন ৫ মিনিট; `BATCH_SIZE` ৩ করলে ৪৫ মিনিট)। ⚠ `BATCH_SIZE = 1` থাকলে `launcher.py`-র `if BATCH_SIZE == 1:` অংশ `NO_EXTENSION_SECONDS`, `NO_EXTENSION_KNOWN_SECONDS`, `PROFILE_SILENT_SECONDS`, `PROFILE_MAX_SECONDS` — এই চারটার ওপরের সংখ্যা চুপচাপ বদলে দেয় (৯০, ৯০, ১২০, ৩০০ সেকেন্ড)। তাই ওপরের সংখ্যা বদলালে কিছু হবে না; ওই `if` অংশের ভেতরের সংখ্যা বদলাতে হবে।
+- `LAUNCH_GAP` — দুইটি প্রোফাইল খোলার মাঝের বিরতি (এখন ০.৫ সেকেন্ড, ৩.১৮ থেকে)
 - `RAM_LIMIT_PERCENT` — পিসির র‍্যাম এর বেশি ভরলে পরের ব্যাচ খোলা বন্ধ, নিচে নামলে আবার চালু (এখন ৭০)
 - `CPU_LIMIT_PERCENT` — প্রসেসর (শেষ ৫ সেকেন্ডের গড়) এর বেশি ব্যস্ত হলে একই রকম থামা (এখন ৭০)
 - `REMEMBER_RESET_TIMES` — (৩.১৯) চালু (`True`) থাকলে লিমিটের রিসেট সময়ের অপেক্ষায় থাকা প্রোফাইলের সময় `reset_plan.json` ফাইলে লেখা থাকে; লঞ্চার নতুন করে চালালেও ওই প্রোফাইল তার সময়ের আগে খোলে না, সময় হলে নিজেই খোলে
