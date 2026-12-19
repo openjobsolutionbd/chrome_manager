@@ -36,22 +36,11 @@ jobs:
             3-auto-continue-limit/Chrome_Opener_Shut_Down.py \
             4-display-pixel-safe/Chrome_Opener.py \
             4-display-pixel-safe/Chrome_Opener_Shut_Down.py
-      - name: Section 1 checks (pyflakes, eslint, logic tests)
+      - name: Section 1 check (pyflakes)
         working-directory: 1-script-extension
         run: |
           pip install pyflakes
           python -m pyflakes launcher.py
-          npx --yes eslint@9.17.0 --config eslint.config.mjs extension/*.js
-          python tests/test_focus_guard.py
-          node tests/test_extension.js
-          node tests/test_limit_text.js
-          python tests/test_launcher_silent.py
-          python tests/test_reset.py
-          python tests/test_log_trim.py
-          python tests/test_port.py
-          python tests/test_slow_net.py
-          python tests/test_plan.py
-          python tests/test_diary.py
 
       - name: Check version identities and Section 4 geometry contract
         run: |

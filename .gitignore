@@ -11,5 +11,3 @@ reset_plan.json
 reset_plan.json.tmp
 problems.log
 problems.log.tmp
-# ...except the owner's section 1 log, which the owner wants kept in the repo (same file as in the Drive folder)
-!1-script-extension/launcher.log
