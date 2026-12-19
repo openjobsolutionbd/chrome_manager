@@ -1,4 +1,4 @@
-# launcher.py (v3.24)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
+# launcher.py (v3.25)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -60,7 +60,7 @@ FOCUS_GUARD_SECONDS = 30   # 3.9: after a launch the guard watches this long for
 FOCUS_GUARD_FIRST = 6      # 3.9: ... and only a window that is less than this many seconds old counts as "just opened"
 WAIT_FOR_IDLE = True       # 3.22 (owner): a profile is opened only while you are NOT typing / moving the mouse (Windows only). A new Chrome window takes the front and would catch your keystrokes. False = old behaviour (open at once; the focus guard brings your window back afterwards)
 IDLE_SECONDS = 15          # 3.22: "not working" = no keyboard / mouse input for this many seconds
-IDLE_MAX_WAIT_SECONDS = 10 * 60  # 3.22: if you never stop, the profile is opened anyway after this long (the tool must not wait for ever)
+IDLE_MAX_WAIT_SECONDS = 60  # 3.25 (was 10 * 60, owner 2026-12-19: one profile waited 512 s while he worked): if you never stop, the profile is opened anyway after this long (the tool must not wait for ever)
 IDLE_POLL_SECONDS = 0.5    # 3.22: how often the last-input time is looked at while waiting
 RESET_EXTRA_SECONDS = 5 * 60      # 3.13 (owner): a profile that hit the limit is opened again at its reset time PLUS this much
 RESET_RETRY_SECONDS = 5 * 60      # 3.13 (owner): still at the limit when opened again -> try again after this much more
@@ -988,7 +988,7 @@ def main():
     trim_log()
     with _diary_lock:
         trim_problems()  # 3.20 (under the diary lock: the server thread may already be logging)
-    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.24 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
+    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.25 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
     diary(_start, _start, force=True)  # 3.20: marks where each run begins in problems.log
     chrome = find_chrome()
     remaining = find_profiles()

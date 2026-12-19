@@ -1,4 +1,4 @@
-# ১. Script + Browser Extension — Claude Limit Closer (Extension v3.23, launcher.py v3.22)
+# ১. Script + Browser Extension — Claude Limit Closer (Extension v3.25, launcher.py v3.25)
 
 ## এটা কী করে
 Chrome-এর অনেকগুলো প্রোফাইলে claude.ai লগইন করা আছে। এই টুল সেগুলো একটা একটা করে খোলে,
@@ -30,7 +30,7 @@ Chrome-এর অনেকগুলো প্রোফাইলে claude.ai ল
 - `RESET_EXTRA_SECONDS` / `RESET_RETRY_SECONDS` / `RESET_MAX_TRIES` — লিমিট শেষ হলে রিসেট সময়ের কত পরে প্রোফাইল আবার খুলবে (এখন ৫ মিনিট), তখনও লিমিট থাকলে আবার কত পরে (৫ মিনিট), সর্বোচ্চ কতবার (১২)
 - `STAY_ALIVE_AFTER_FINISH` — সব প্রোফাইল শেষ হলেও লঞ্চার চলতে থাকে, যাতে পরে লিমিট পাওয়া প্রোফাইল রিসেটের পর আবার খুলতে পারে। থামাতে লঞ্চারের কালো জানালা বন্ধ করুন। (নতুন করে চালাতে হলে আগের জানালা বন্ধ করে তবে চালান, নইলে "Port 8765 is busy" আসবেত)
 - `FOCUS_GUARD` — (শুধু Windows) নতুন প্রোফাইলের উইন্ডো সামনে এলে, আপনি যে উইন্ডোতে ছিলেন সেটাকে আবার সামনে আনে। বন্ধ করতে `False`।
-- `WAIT_FOR_IDLE`, `IDLE_SECONDS`, `IDLE_MAX_WAIT_SECONDS` — (শুধু Windows) প্রোফাইল খোলার আগে লঞ্চার দেখে আপনি শেষ কখন কীবোর্ড/মাউস ছুঁয়েছেন। `IDLE_SECONDS` (এখন ১৫) সেকেন্ডের মধ্যে ছুঁয়ে থাকলে অপেক্ষা করে, থামলে খোলে। টানা `IDLE_MAX_WAIT_SECONDS` (এখন ১০ মিনিট) কাজ করলে তবু খোলে। বন্ধ করতে `WAIT_FOR_IDLE = False`।
+- `WAIT_FOR_IDLE`, `IDLE_SECONDS`, `IDLE_MAX_WAIT_SECONDS` — (শুধু Windows) প্রোফাইল খোলার আগে লঞ্চার দেখে আপনি শেষ কখন কীবোর্ড/মাউস ছুঁয়েছেন। `IDLE_SECONDS` (এখন ১৫) সেকেন্ডের মধ্যে ছুঁয়ে থাকলে অপেক্ষা করে, থামলে খোলে। টানা `IDLE_MAX_WAIT_SECONDS` (এখন ১ মিনিট; ৩.২৫-এর আগে ১০ মিনিট) কাজ করলে তবু খোলে। বন্ধ করতে `WAIT_FOR_IDLE = False`।
 - `PROFILE_SILENT_SECONDS` — কোনো প্রোফাইল "শুরু হয়েছে" বলার পর এত সেকেন্ড (এখন ১২০) কোনো সাড়া না দিলে লঞ্চার ওকে "আটকে গেছে" ধরে খোলা রেখে পরেরটায় যায়
 - `PROFILES` — ফাঁকা থাকলে সব প্রোফাইল; নির্দিষ্ট করতে যেমন `["Default", "Profile 1"]`
 
