@@ -29,12 +29,8 @@ chrome_manager/
 ├── .gitignore
 ├── 1-script-extension/
 │   ├── README.md
-│   ├── CHANGELOG.md
-│   ├── NOTES.md
-│   ├── VERSION.md
 │   ├── launcher.py
 │   ├── launcher.bat
-│   ├── launcher.log
 │   └── extension/
 │       ├── manifest.json
 │       ├── background.js
