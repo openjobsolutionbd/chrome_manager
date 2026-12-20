@@ -247,17 +247,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     });
     return;
   }
-  // open the given chats, each in its own tab. activeFirst: the first of them comes to the front
-  // (a tab in front loads much faster than one in the background). 3.3: not while MINIMIZE_NEW_WINDOWS is on.
+  // open the given chats, each in its own tab.
+  // 3.27 (owner 2026-12-20 + his real 3.26 log: ALL 15 chat-tab openings were followed in the same second by a "focus guard: a new Chrome window took the
+  // front" line): a tab created with active:true makes Chrome raise its window again, so every profile took the front TWICE (at launch, and when its chat
+  // tabs opened). Now NO chat tab is created active, so the window stays where it is. The same log shows hidden chat tabs load as fast as the one in front
+  // (15-20 s both; "Continue" clicks and limit texts were found in hidden tabs).
   if (msg.type === "openTabs" && winId != null) {
     (async () => {
-      // 3.9/3.10: if the owner is working in this window right now (typed in the last minute, or the window has the focus), the new chat tabs
-      // open in the background (not in front of his tab)
-      const front = !MINIMIZE_NEW_WINDOWS && !!msg.activeFirst && !(await ownerTypedRecently(winId)) && !(await windowFocused(winId));
       const chatTabIds = [];
       const r = await Promise.all(
         msg.urls.map((url, i) =>
-          chrome.tabs.create({ windowId: winId, url, active: front && i === 0 }).then(
+          chrome.tabs.create({ windowId: winId, url, active: false }).then(
             (t) => { try { if (t && t.id != null) chatTabIds[i] = t.id; } catch (e) {} return 1; }, // 3.21: only the tab id is kept (for the diagnosis line)
             (e) => {
               // 2.7: the reason used to be thrown away, so the log only said "0 of N chat tabs could be opened"
