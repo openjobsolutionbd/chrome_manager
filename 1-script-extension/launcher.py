@@ -1,4 +1,4 @@
-# launcher.py (v3.25)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
+# launcher.py (v3.26)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -56,8 +56,12 @@ CPU_AVG_SECONDS = 5        # 3.6: one short CPU spike must not stop the work, so
 RAM_CHECK_SECONDS = 5      # 3.0: how often to look at the RAM while waiting
 RAM_LOG_SECONDS = 60       # 3.0: how often the waiting is written to the log
 FOCUS_GUARD = True         # 3.9 (owner): a Chrome window opened by this launcher must not take the front from the window you are working in (Windows only; set False to switch off)
-FOCUS_GUARD_SECONDS = 30   # 3.9: after a launch the guard watches this long for the new window grabbing the front
-FOCUS_GUARD_FIRST = 6      # 3.9: ... and only a window that is less than this many seconds old counts as "just opened"
+FOCUS_GUARD_SECONDS = 60   # 3.9: after a launch the guard watches this long for the new window grabbing the front (3.26: 30 -> 60, a slow PC may open the window late)
+FOCUS_GUARD_FIRST = 30     # 3.9: ... and only a window that is less than this many seconds old counts as "just opened" (3.26: 6 -> 30, owner 2026-12-20: a new profile window came to the front and STAYED there; Chrome can raise its window again a few seconds after it opened)
+FOCUS_GUARD_MAX_RETURNS = 2  # 3.26: if you go back to a new window (it comes to the front again) this many times AFTER it was given back, it is yours and the guard leaves it alone
+FOCUS_GUARD_REVISIT_SECONDS = 5  # 3.26: ... a window that comes to the front again within this many seconds of being given back is Chrome raising it once more, NOT you: that never counts, it is given back again
+FOCUS_GUARD_MAX_TRIES = 30   # 3.26: ... and when Windows refuses, the guard tries at most this many times (about 3 s) per window, then it stops and writes it to the log (before: it tried without end, with an Alt-key tap every time)
+MIN_LAUNCH_SPACING = 4     # 3.26: at least this many seconds between two profile launches, whoever starts them (the main list and the limit-reset re-opening used to open two profiles in the same second)
 WAIT_FOR_IDLE = True       # 3.22 (owner): a profile is opened only while you are NOT typing / moving the mouse (Windows only). A new Chrome window takes the front and would catch your keystrokes. False = old behaviour (open at once; the focus guard brings your window back afterwards)
 IDLE_SECONDS = 15          # 3.22: "not working" = no keyboard / mouse input for this many seconds
 IDLE_MAX_WAIT_SECONDS = 60  # 3.25 (was 10 * 60, owner 2026-12-19: one profile waited 512 s while he worked): if you never stop, the profile is opened anyway after this long (the tool must not wait for ever)
@@ -871,6 +875,20 @@ class FocusGuard:
         self.born = {}                          # new window -> time first seen
         self.owner_fg = 0                       # the window the owner was in before
         self.last_log = 0.0
+        self.last_return = {}                   # 3.26: new window -> when it was last taken away from the front (success only)
+        self.visits = {}                        # 3.26: new window -> how often the owner (not Chrome) went back to it after it was given back
+        self.counted_for = {}                   # 3.26: new window -> the last_return value its latest visit was counted for (count a visit once)
+        self.tries = {}                         # 3.26: new window -> how often giving the front back was tried
+        self.accepted = set()                   # 3.26: new windows the owner kept going back to: left alone from now on
+        self.gave_up = set()                    # 3.26: new windows the guard could not take away from the front (logged once)
+        self.noowner_logged = set()             # 3.26: new windows that took the front while no window to give back to was known (logged once)
+
+    def describe_window(self, h):
+        d = getattr(self.api, "describe", None)
+        try:
+            return "window class '" + d(h) + "'" if d else "window"
+        except Exception:
+            return "window"
 
     def tick(self, now, guard_until):
         api = self.api
@@ -880,12 +898,36 @@ class FocusGuard:
             for h in cur - self.known:
                 self.born[h] = now
         self.known |= cur
-        just_opened = fg in self.born and now - self.born[fg] < FOCUS_GUARD_FIRST
+        just_opened = fg in self.born and fg not in self.accepted and now - self.born[fg] < FOCUS_GUARD_FIRST
         if fg and not just_opened:
             self.owner_fg = fg
             return False
+        if just_opened and not (self.owner_fg and self.owner_fg != fg and api.usable(self.owner_fg)):
+            # 3.26: before this was silent. A window in front that nobody gave back is exactly the "it stays" case the owner reported.
+            if fg not in self.noowner_logged:
+                self.noowner_logged.add(fg)
+                self.log("", "focus guard: a new Chrome window took the front but there is no window of yours to give the front back to (" + self.describe_window(fg) + ")")
+            return False
         if just_opened and self.owner_fg and self.owner_fg != fg and api.usable(self.owner_fg):
+            last = self.last_return.get(fg)
+            if last is not None and now - last >= FOCUS_GUARD_REVISIT_SECONDS and self.counted_for.get(fg) != last:
+                self.counted_for[fg] = last
+                self.visits[fg] = self.visits.get(fg, 0) + 1
+            if self.visits.get(fg, 0) >= FOCUS_GUARD_MAX_RETURNS:
+                # 3.26: it was given back already and the owner went to it again and again: he wants this window
+                self.accepted.add(fg)
+                self.owner_fg = fg
+                self.log("", "focus guard: you went back to this new Chrome window again and again, so it is left in front now")
+                return False
+            if self.tries.get(fg, 0) >= FOCUS_GUARD_MAX_TRIES:
+                if fg not in self.gave_up:
+                    self.gave_up.add(fg)
+                    self.log("", f"focus guard: could not take a new Chrome window away from the front after {FOCUS_GUARD_MAX_TRIES} tries - it STAYS in front ({self.describe_window(fg)}); this is the case to report")
+                return False
+            self.tries[fg] = self.tries.get(fg, 0) + 1
             ok = api.give_back(self.owner_fg)
+            if ok:
+                self.last_return[fg] = now
             if now - self.last_log > 1:
                 self.last_log = now
                 why = ""
@@ -961,18 +1003,27 @@ def wait_for_idle(p):
         time.sleep(IDLE_POLL_SECONDS)
 
 
+launch_lock = threading.Lock()  # 3.26: the main list and the limit-reset re-opening both call launch(); one at a time, with a gap
+_last_launch = [0.0]
+
+
 def launch(chrome, p):
     global focus_guard_until
-    wait_for_idle(p)  # 3.22 (owner): not while he is typing; the focus guard time below starts only after the wait
-    focus_guard_until = time.time() + FOCUS_GUARD_SECONDS
-    subprocess.Popen([
-        chrome,
-        f"--profile-directory={p}",
-        "--start-maximized",
-        *CHROME_NO_SLOWDOWN,
-        "--new-window",
-        f"{URL}#cm={quote(p)}",
-    ])
+    with launch_lock:  # 3.26 (owner 2026-12-20: windows of other profiles popped up in front of his work): never two profile windows in the same second
+        wait = MIN_LAUNCH_SPACING - (time.time() - _last_launch[0])
+        if wait > 0:
+            time.sleep(wait)
+        wait_for_idle(p)  # 3.22 (owner): not while he is typing; the focus guard time below starts only after the wait
+        focus_guard_until = time.time() + FOCUS_GUARD_SECONDS
+        subprocess.Popen([
+            chrome,
+            f"--profile-directory={p}",
+            "--start-maximized",
+            *CHROME_NO_SLOWDOWN,
+            "--new-window",
+            f"{URL}#cm={quote(p)}",
+        ])
+        _last_launch[0] = time.time()
 
 
 def main():
@@ -988,7 +1039,7 @@ def main():
     trim_log()
     with _diary_lock:
         trim_problems()  # 3.20 (under the diary lock: the server thread may already be logging)
-    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.25 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
+    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.26 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
     diary(_start, _start, force=True)  # 3.20: marks where each run begins in problems.log
     chrome = find_chrome()
     remaining = find_profiles()
