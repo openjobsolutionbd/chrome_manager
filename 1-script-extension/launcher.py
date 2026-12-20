@@ -1,4 +1,4 @@
-# launcher.py (v3.26)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
+# launcher.py (v3.27)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -59,7 +59,7 @@ FOCUS_GUARD = True         # 3.9 (owner): a Chrome window opened by this launche
 FOCUS_GUARD_SECONDS = 60   # 3.9: after a launch the guard watches this long for the new window grabbing the front (3.26: 30 -> 60, a slow PC may open the window late)
 FOCUS_GUARD_FIRST = 30     # 3.9: ... and only a window that is less than this many seconds old counts as "just opened" (3.26: 6 -> 30, owner 2026-12-20: a new profile window came to the front and STAYED there; Chrome can raise its window again a few seconds after it opened)
 FOCUS_GUARD_MAX_RETURNS = 2  # 3.26: if you go back to a new window (it comes to the front again) this many times AFTER it was given back, it is yours and the guard leaves it alone
-FOCUS_GUARD_REVISIT_SECONDS = 5  # 3.26: ... a window that comes to the front again within this many seconds of being given back is Chrome raising it once more, NOT you: that never counts, it is given back again
+FOCUS_GUARD_REVISIT_SECONDS = 15  # 3.26: ... a window that comes to the front again within this many seconds of being given back is Chrome raising it once more, NOT you: that never counts, it is given back again. (3.27: 5 -> 15. Real 3.26 log 00:14:52-00:15:07: Chrome raised Profile 5's window again 8 s and 15 s after the launch (its chat tabs opened), the guard counted these as "you went back", and left the window in front.)
 FOCUS_GUARD_MAX_TRIES = 30   # 3.26: ... and when Windows refuses, the guard tries at most this many times (about 3 s) per window, then it stops and writes it to the log (before: it tried without end, with an Alt-key tap every time)
 MIN_LAUNCH_SPACING = 4     # 3.26: at least this many seconds between two profile launches, whoever starts them (the main list and the limit-reset re-opening used to open two profiles in the same second)
 WAIT_FOR_IDLE = True       # 3.22 (owner): a profile is opened only while you are NOT typing / moving the mouse (Windows only). A new Chrome window takes the front and would catch your keystrokes. False = old behaviour (open at once; the focus guard brings your window back afterwards)
@@ -209,6 +209,9 @@ _MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct",
 # keyword, then optional "tomorrow" / weekday / "Dec 12", then the time. No word boundary after am/pm on purpose: the real page text
 # has no space before the next word ("until 9:50 PMUpgrade...", 2026-12-12 log).
 _AT_TIME = re.compile(r"\b(?:until|at|returns?|resets?)\s+(?:(?:(tomorrow|" + "|".join(_DAYS) + r")|(" + "|".join(_MONTHS) + r")[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?)\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?\s*m)?")
+# 3.27: the weekly-limit text puts the date AFTER the time: "It resets at 9:00 AM on Dec 24, or you can upgrade" (real log 2026-12-19: it was read as "today 9:00 AM"
+# and the profile was re-opened a few days too early, again and again). Read only right behind the time, only with "on".
+_ON_DATE = re.compile(r"^\s*,?\s*on\s+(?:(?:(" + "|".join(_MONTHS) + r")[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?)|(" + "|".join(_DAYS) + r"))\b")
 _IN_TIME = re.compile(r"\bin\s+(?:(\d+)\s*(?:hours?|hrs?|h)\b)?\s*(?:and\s+)?(?:(\d+)\s*(?:minutes?|mins?|m)\b)?")
 
 
@@ -228,6 +231,10 @@ def parse_reset(text, now):
         day, mon, mday, hh, mm, ap = m.group(1), m.group(2), m.group(3), int(m.group(4)), m.group(5), m.group(6)
         if not (ap or mm is not None):
             continue  # a bare number ("resets at 2") is not a time
+        if not (day or mon):
+            d = _ON_DATE.match(t[m.end():])  # 3.27: "... at 9:00 AM on Dec 24" / "... at 9:00 AM on Sunday"
+            if d:
+                mon, mday, day = d.group(1), d.group(2), d.group(3)
         if ap:
             if not 1 <= hh <= 12:
                 return None
@@ -1039,7 +1046,7 @@ def main():
     trim_log()
     with _diary_lock:
         trim_problems()  # 3.20 (under the diary lock: the server thread may already be logging)
-    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.26 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
+    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.27 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
     diary(_start, _start, force=True)  # 3.20: marks where each run begins in problems.log
     chrome = find_chrome()
     remaining = find_profiles()
