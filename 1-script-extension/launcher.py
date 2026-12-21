@@ -1,4 +1,4 @@
-# launcher.py (v3.28)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
+# launcher.py (v3.29)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -1098,7 +1098,7 @@ def main():
     trim_log()
     with _diary_lock:
         trim_problems()  # 3.20 (under the diary lock: the server thread may already be logging)
-    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.28 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
+    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.29 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
     diary(_start, _start, force=True)  # 3.20: marks where each run begins in problems.log
     chrome = find_chrome()
     remaining = find_profiles()

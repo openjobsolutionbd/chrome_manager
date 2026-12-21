@@ -367,6 +367,15 @@
     const hrefs = [...new Set(chatLinks().map((a) => a.getAttribute("href")))].slice(0, 20);
     log(`found ${hrefs.length} chats`);
     log(`window size ${innerWidth}x${innerHeight}`); // 3.3: check that the chat list is not squeezed into a narrow layout while the window is minimized
+    if (!hrefs.length) {
+      // 3.29 (owner: Profile 17 has chats but 6 runs in a row ended here after the full 5 min): write what the page really shows, so the cause can be found. Reads only.
+      try {
+        const all = [...document.querySelectorAll("a[href*='/chat/']")];
+        const links = [...document.querySelectorAll("a")];
+        const txt = (document.body ? document.body.innerText : "").replace(/\s+/g, " ").trim().slice(0, 150);
+        log(`DIAG 0 chats: title="${document.title}" path=${location.pathname} ready=${document.readyState} links=${links.length} chatLinks=${all.length} (visible ${all.filter(visible).length}) first=[${all.slice(0, 3).map((a) => (a.getAttribute("href") || "").slice(0, 40)).join(", ")}] text="${txt}"`);
+      } catch (e) {}
+    }
     if (!hrefs.length) return stop("no chats found on the chat list (not logged in, the list did not load, or there really are no chats)");
     // chats are opened in groups of T.tabsAtOnce, each in its own tab (the first of a group in front);
     // the next group starts when the group before it is finished. The tabs stay open.
