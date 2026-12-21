@@ -1,4 +1,4 @@
-# launcher.py (v3.27)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
+# launcher.py (v3.28)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -61,6 +61,7 @@ FOCUS_GUARD_FIRST = 30     # 3.9: ... and only a window that is less than this m
 FOCUS_GUARD_MAX_RETURNS = 2  # 3.26: if you go back to a new window (it comes to the front again) this many times AFTER it was given back, it is yours and the guard leaves it alone
 FOCUS_GUARD_REVISIT_SECONDS = 15  # 3.26: ... a window that comes to the front again within this many seconds of being given back is Chrome raising it once more, NOT you: that never counts, it is given back again. (3.27: 5 -> 15. Real 3.26 log 00:14:52-00:15:07: Chrome raised Profile 5's window again 8 s and 15 s after the launch (its chat tabs opened), the guard counted these as "you went back", and left the window in front.)
 FOCUS_GUARD_MAX_TRIES = 30   # 3.26: ... and when Windows refuses, the guard tries at most this many times (about 3 s) per window, then it stops and writes it to the log (before: it tried without end, with an Alt-key tap every time)
+RELAUNCH_CHECK_SECONDS = 15  # 3.28: a launched profile that has not answered after this long AND no chrome.exe runs at all (Chrome quit while it was starting) is launched once more
 MIN_LAUNCH_SPACING = 4     # 3.26: at least this many seconds between two profile launches, whoever starts them (the main list and the limit-reset re-opening used to open two profiles in the same second)
 WAIT_FOR_IDLE = True       # 3.22 (owner): a profile is opened only while you are NOT typing / moving the mouse (Windows only). A new Chrome window takes the front and would catch your keystrokes. False = old behaviour (open at once; the focus guard brings your window back afterwards)
 IDLE_SECONDS = 15          # 3.22: "not working" = no keyboard / mouse input for this many seconds
@@ -889,6 +890,12 @@ class FocusGuard:
         self.accepted = set()                   # 3.26: new windows the owner kept going back to: left alone from now on
         self.gave_up = set()                    # 3.26: new windows the guard could not take away from the front (logged once)
         self.noowner_logged = set()             # 3.26: new windows that took the front while no window to give back to was known (logged once)
+        self.last_fg = 0                        # 3.28: the front window at the previous tick (the cheap check runs every 20 ms)
+        self.last_enum = 0.0                    # 3.28: when the windows were last listed (listing is the expensive part: at most every 0.1 s unless the front changed)
+        self.last_try = 0.0                     # 3.28: when giving the front back was last tried (a refused try is repeated at most every 0.1 s)
+        self.prev_now = None                    # 3.28: the time of the previous tick (upper bound for "how long was the new window in front")
+        self.cur = set()                        # 3.28: the last list of Chrome windows
+        self.clock = time.time
 
     def describe_window(self, h):
         d = getattr(self.api, "describe", None)
@@ -900,7 +907,13 @@ class FocusGuard:
     def tick(self, now, guard_until):
         api = self.api
         fg = api.foreground()
-        cur = set(api.chrome_windows())
+        # 3.28: the front window is read on every (20 ms) tick; the Chrome windows are listed only when the front changed or 0.1 s passed
+        if fg != self.last_fg or now - self.last_enum >= 0.1 or now < self.last_enum:
+            self.last_enum = now
+            self.cur = set(api.chrome_windows())
+        self.last_fg = fg
+        cur = self.cur
+        prev_now, self.prev_now = self.prev_now, now
         if now < guard_until:
             for h in cur - self.known:
                 self.born[h] = now
@@ -931,8 +944,14 @@ class FocusGuard:
                     self.gave_up.add(fg)
                     self.log("", f"focus guard: could not take a new Chrome window away from the front after {FOCUS_GUARD_MAX_TRIES} tries - it STAYS in front ({self.describe_window(fg)}); this is the case to report")
                 return False
+            if self.last_try and 0 <= now - self.last_try < 0.1:
+                return False  # 3.28: a refused try is repeated at most every 0.1 s (the check itself runs every 20 ms)
+            self.last_try = now
             self.tries[fg] = self.tries.get(fg, 0) + 1
+            t0 = self.clock()
             ok = api.give_back(self.owner_fg)
+            # 3.28: upper bound of how long the new window was in front: since the previous tick + the time giving back took
+            react_ms = int(((now - prev_now) if prev_now is not None else 0) * 1000 + (self.clock() - t0) * 1000)
             if ok:
                 self.last_return[fg] = now
             if now - self.last_log > 1:
@@ -941,7 +960,7 @@ class FocusGuard:
                 if not ok:
                     d = getattr(api, "describe", None)
                     why = " (Windows refused, will try again" + (f"; back to a '{d(self.owner_fg)}' window, now in front '{d(fg)}'" if d else "") + ")"
-                self.log("", "focus guard: a new Chrome window took the front -> the window you were working in was brought back" + why)
+                self.log("", f"focus guard: a new Chrome window took the front -> the window you were working in was brought back (reaction {react_ms} ms)" + why)
             return ok
         return False
 
@@ -957,7 +976,7 @@ def focus_guard_loop():
             guard.tick(time.time(), focus_guard_until)
         except Exception:
             pass
-        time.sleep(0.1)
+        time.sleep(0.02)  # 3.28: was 0.1 s
 
 
 def idle_seconds():
@@ -1014,7 +1033,37 @@ launch_lock = threading.Lock()  # 3.26: the main list and the limit-reset re-ope
 _last_launch = [0.0]
 
 
-def launch(chrome, p):
+_relaunched = set()  # 3.28: profiles that were launched a second time because Chrome was gone (once per profile and run)
+
+
+def watch_started(chrome, p, launched_at):
+    """3.28: real 3.27 log: Profile 3 was launched 1 s after Default (the only Chrome window); Default hit its limit and Chrome was quitting, so
+    Profile 3 never started (chrome.exe processes 0, "no answer from the extension after 90 s", never planned). If the profile has not said hello
+    after RELAUNCH_CHECK_SECONDS and no chrome.exe is running, launch it once more. Windows only; never raises; at most one tasklist per launch."""
+    try:
+        time.sleep(RELAUNCH_CHECK_SECONDS)
+        with lock:
+            s = state.get(p)
+            if not s or s.get("hello") is not None or s.get("finished") or p in _relaunched or s.get("launched", launched_at) - launched_at > 1:
+                return  # answered / finished / already relaunched / launched again by someone else meanwhile
+        if chrome_running():
+            return
+        with lock:
+            s = state.get(p)
+            if not s or s.get("hello") is not None or s.get("finished") or p in _relaunched:
+                return
+            _relaunched.add(p)
+        log(p, f"no sign of this profile {RELAUNCH_CHECK_SECONDS} s after it was opened and no chrome.exe is running (Chrome quit while it was starting) - opening it once more")
+        launch(chrome, p, again=True)
+        with lock:
+            s = state.get(p)
+            if s is not None and not s.get("finished"):
+                s["launched"] = time.time()
+    except Exception:
+        pass
+
+
+def launch(chrome, p, again=False):
     global focus_guard_until
     with launch_lock:  # 3.26 (owner 2026-12-20: windows of other profiles popped up in front of his work): never two profile windows in the same second
         wait = MIN_LAUNCH_SPACING - (time.time() - _last_launch[0])
@@ -1031,6 +1080,9 @@ def launch(chrome, p):
             f"{URL}#cm={quote(p)}",
         ])
         _last_launch[0] = time.time()
+        launched_at = _last_launch[0]
+    if os.name == "nt" and not again:
+        threading.Thread(target=watch_started, args=(chrome, p, launched_at), daemon=True).start()
 
 
 def main():
@@ -1046,7 +1098,7 @@ def main():
     trim_log()
     with _diary_lock:
         trim_problems()  # 3.20 (under the diary lock: the server thread may already be logging)
-    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.27 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
+    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.28 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
     diary(_start, _start, force=True)  # 3.20: marks where each run begins in problems.log
     chrome = find_chrome()
     remaining = find_profiles()

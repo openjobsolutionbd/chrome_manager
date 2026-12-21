@@ -214,13 +214,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg.type === "limit") {
     // the extension closes the profile itself (v2.1). It still tells launcher.py (for the log and the
-    // batch), waits at most 0.6 s for the answer (2.6; was 1.5 s), then closes whether or not launcher.py answered.
+    // batch), waits at most 3 s for the answer (3.28; was 0.6 s: real logs lost limit reports, so the profile was never planned for re-opening), then closes whether or not launcher.py answered.
     // Only a tab that carries a profile name (opened by launcher.py) may close Chrome.
     // 3.13: no window is kept any more (the line also carries the reset time, launcher.py plans the re-opening from it).
     stopPingWatch(); // 3.21: the profile closes now, pings will stop (normal)
     if (msg.profile) {
       const told = call(`/limit?profile=${q(msg.profile)}&line=${q(msg.line)}`);
-      Promise.race([told, new Promise((r) => setTimeout(r, 600))]).then(() => closeAll());
+      Promise.race([told, new Promise((r) => setTimeout(r, 3000))]).then(() => closeAll());
     }
     return;
   }
