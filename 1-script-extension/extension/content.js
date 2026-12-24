@@ -219,6 +219,20 @@
       (e) => shown(e) && !e.disabled && e.getAttribute("aria-disabled") !== "true"
     );
   }
+  // 3.32 (owner's screenshot): the box "This response didn't load" has its own "Try again" and no limit words.
+  // It is pressed at most LOAD_RETRY_MAX times in one tab (every retry may use the free limit).
+  const LOAD_RETRY_MAX = 3;
+  let loadRetries = 0;
+  function inLoadFailBox(el) {
+    if (actionName(el) !== "try again") return false;
+    let p = el.parentElement;
+    for (let i = 1; i <= 4 && p && p !== document.body; i++, p = p.parentElement) {
+      const t = barText(p, el);
+      if (t.length > 200) return false; // bigger than the small box
+      if (/this response didn['\u2019]t load/.test(t)) return true;
+    }
+    return false;
+  }
   function findContinue() {
     const els = actionButtons();
     let best = null, bestScore = Infinity;
@@ -228,10 +242,12 @@
       if (score !== null && score < bestScore) { best = e; bestScore = score; }
     }
     // only a button inside the paused / limit bar counts; a "Try again" elsewhere on the page is left alone
+    if (!best && loadRetries < LOAD_RETRY_MAX) best = els.find(inLoadFailBox) || null;
     return best;
   }
   // full press (pointer + mouse + click), in case the page ignores a bare click()
   function press(el) {
+    if (inLoadFailBox(el)) loadRetries++;
     try {
       for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup"])
         el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window }));
