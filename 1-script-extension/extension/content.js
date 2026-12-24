@@ -102,7 +102,11 @@
     /^usage limit reached\.?$/i,
   ];
   const CHAT_TEXT = '[data-testid="user-message"], .font-claude-response, .font-claude-message, [data-is-streaming], pre, code, textarea, [contenteditable="true"]';
-  let lastBannerScan = 0, lastBanner = null, ignoredLogged = 0, ignoredLast = 0;
+  let lastBannerScan = 0, lastBanner = null, ignoredLogged = 0, ignoredLast = 0, notBannerSince = 0;
+  // 3.30: how often the page may be read for the limit (they also cap the load on the PC)
+  const READ_GAP_MS = 250; // was 500
+  const SCAN_GAP_MS = 500; // the full banner search (was 4000: a real banner could wait that long)
+  const SETTLE_MS = 6000; // limit words seen but no banner yet (still fading in?): look again for this long after the last page change
   function findBanner() {
     for (const el of document.body.querySelectorAll("*")) {
       const raw = el.textContent;
@@ -115,15 +119,20 @@
     return null;
   }
   // The whole-page text is read only when the page changed since the last read (an idle page costs
-  // nothing), and at most twice per second (2.6); an unchanged page is re-read after 5 s at the latest.
-  let pageDirty = true, lastLimitRead = 0, lastLimitLine = null;
+  // nothing), at most every READ_GAP_MS; an unchanged page is re-read after 5 s at the latest.
+  // 3.30: a page change is checked for the limit at once, not only at the next tick of the watcher.
+  let pageDirty = true, lastLimitRead = 0, lastLimitLine = null, lastChange = Date.now();
   try {
-    new MutationObserver(() => { pageDirty = true; }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    new MutationObserver(() => {
+      pageDirty = true;
+      lastChange = Date.now();
+      try { reportLimit(limitLine()); } catch (e) {}
+    }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
   } catch (e) {}
   function limitLine() {
     if (!document.body) return null;
     const now = Date.now();
-    if (now - lastLimitRead < 500 || (!pageDirty && now - lastLimitRead < 5000)) return lastLimitLine;
+    if (now - lastLimitRead < READ_GAP_MS || (!pageDirty && now - lastLimitRead < 5000)) return lastLimitLine;
     lastLimitRead = now;
     pageDirty = false;
     lastLimitLine = readLimitLine();
@@ -132,17 +141,25 @@
   function readLimitLine() {
     const text = clean(document.body.innerText);
     const re = LIMIT_ANY.find((r) => r.test(text));
-    if (!re) return null;
-    if (Date.now() - lastBannerScan >= 4000) {
-      // the full search is heavy: at most once per 4 seconds
-      lastBannerScan = Date.now();
+    if (!re) {
+      notBannerSince = 0;
+      return null;
+    }
+    const now = Date.now();
+    if (now - lastBannerScan >= SCAN_GAP_MS) {
+      lastBannerScan = now;
       lastBanner = findBanner();
-      if (!lastBanner && ignoredLogged < 3 && Date.now() - ignoredLast > 30000) {
+      if (lastBanner) notBannerSince = 0;
+      else if (!notBannerSince) notBannerSince = now;
+      // logged only if it is still no banner after 2 s
+      if (!lastBanner && now - notBannerSince >= 2000 && ignoredLogged < 3 && now - ignoredLast > 30000) {
         ignoredLogged++;
-        ignoredLast = Date.now();
+        ignoredLast = now;
         log("limit-like text seen but it is not a banner (inside a chat?), ignored: " + text.match(re)[0].slice(0, 100));
       }
     }
+    // no banner yet: the next tick reads again, even if the page does not change any more
+    if (!lastBanner && now - lastChange < SETTLE_MS) pageDirty = true;
     return lastBanner;
   }
   const limitShown = () => !!limitLine();
@@ -229,6 +246,14 @@
     log("DIAG: limit text on the page but no clickable Continue found. Candidates: " + (items.join(" | ") || "none"));
   }
 
+  function reportLimit(line) {
+    if (!line || (limitSent && Date.now() - limitSentAt < LIMIT_RESEND_MS)) return;
+    limitSent = true;
+    limitSentAt = Date.now();
+    // only a tab opened by launcher.py (it has a profile name) may close Chrome
+    if (PROFILE) send({ type: "limit", profile: PROFILE, line: line.slice(0, 120) });
+  }
+
   // ---------- always-on watcher (limit -> close; hand-opened chats -> Continue) ----------
   const POLL = 500; // 2.6: how often the page is checked for the limit text / Continue (was 1000). Declared here, NOT inside T (T is defined further down)
   (async () => {
@@ -237,12 +262,7 @@
       try {
         const line = limitLine();
         if (line) {
-          if (!limitSent || Date.now() - limitSentAt >= LIMIT_RESEND_MS) {
-            limitSent = true;
-            limitSentAt = Date.now();
-            // only a tab opened by launcher.py (it has a profile name) may close Chrome
-            if (PROFILE) send({ type: "limit", profile: PROFILE, line: line.slice(0, 120) });
-          }
+          reportLimit(line);
           continue;
         }
         if (walking) continue; // the walk clicks Continue itself, with the video timing
