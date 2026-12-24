@@ -83,7 +83,12 @@
   // It counts only when it is a short block of its own that STARTS with that sentence.
   // The same words inside a chat message, a code block or the typing box are NOT a limit.
   const clean = (v) => String(v || "").replace(/[\u200b-\u200d\u2060\u00ad\ufeff]/g, "").replace(/\s+/g, " ").trim();
+  // 3.31: more wordings ("You've hit your limit", "You've reached your usage limit", "Message limit reached"). They count only
+  // with a real reset time behind them (clock time or "in N hours / minutes"), never on a bare number.
+  const MORE_LIMIT = "(?:(?:you(?: have|['\\u2019]ve)? )?(?:hit|reached) (?:your|the) (?:usage |message )?limit|message limit reached)" +
+    ".{0,80}?(?:resets?|returns?|try again|until).{0,30}?(?:\\d{1,2}(?::\\d{2}\\s*(?:[ap]\\.?m)?|\\s*[ap]\\.?m)\\b|\\bin \\d{1,3}\\s*(?:hours?|hrs?|minutes?|mins?)\\b)";
   const LIMIT_ANY = [
+    new RegExp(MORE_LIMIT, "i"),
     /out of (free )?messages.{0,60}?(until|resets?).{0,40}?\d/i,
     /(usage )?limit (reached|resets?)\s*(at|in)\s*\d/i,
     // 3.23: "Your usage limit resets Dec 18 at 2:10 AM." (owner's screenshot 2026-12-17)
@@ -94,6 +99,7 @@
     /usage limit reached/i,
   ];
   const LIMIT_BANNER = [
+    new RegExp("^" + MORE_LIMIT, "i"),
     /^(you are |you're |you\u2019re |you have )?out of (free )?messages.{0,60}?(until|resets?).{0,40}?\d/i,
     /^(usage )?limit (reached|resets?)\s*(at|in)\s*\d/i,
     /^(your )?usage limit (reached|resets?).{0,40}?\d/i,
