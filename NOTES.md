@@ -8,7 +8,7 @@
 Owner-কে সহজ বাংলায় সংক্ষেপে বলতে হবে। আগে যাচাই, তারপর সিদ্ধান্ত; অনুমানকে নিশ্চিত তথ্য হিসেবে বলা যাবে না।
 
 ## Repo layout: four independent versions
-- 1-script-extension/ - Section 1: Python launcher + Chrome Browser Extension. Launcher 3.33; Extension 3.33.
+- 1-script-extension/ - Section 1: Python launcher + Chrome Browser Extension. Launcher 3.34; Extension 3.34.
 - 2-ten-profile-limit/ - Section 2: Python tool that opens profiles in batches of 10, watches the free-limit message, and does not enter chats or click Continue.
 - 3-auto-continue-limit/ - Section 3: Python/UI Automation tool; one profile at a time, chat scan, Continue/Try again, limit detection and reset memory. Current version 3.0.2.
 - 4-display-pixel-safe/ - Section 4: independent Python/UI Automation line focused on structural target selection across display sizes, resolutions and DPI. Current version 4.1.4.
@@ -23,6 +23,7 @@ Read the relevant section NOTES.md before changing that version.
 ## Owner's rules
 - No lectures. Say only what blocks what the owner wants and what the owner must do to remove it. Verify with evidence before advising.
 - Propose extras first; do not build them before the owner agrees.
+- (2026-12-25) Coding bugs: fix them without asking permission. A new feature: the owner decides first.
 - (2026-12-09) FROZEN: Sections 2, 3 and 4 (`2-ten-profile-limit/`, `3-auto-continue-limit/`, `4-display-pixel-safe/`). The owner does not want any work on them. Do not edit, rename, re-version or "clean up" anything inside those folders (code, docs, file names, versions), and do not copy from or point to them. Only the owner can lift the freeze, in chat. The CI check keeps running on them as before. Only Section 1 is worked on.
 - The repo is the main handoff source: it must hold everything another session needs.
 - After a merge, tell the owner with a green check mark next to the word merge, exactly in this form: "✅মার্জ (PR #N)" (check mark first, then মার্জ). Use the check mark only when the merge really happened.

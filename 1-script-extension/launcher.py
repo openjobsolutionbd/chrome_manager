@@ -1,4 +1,4 @@
-# launcher.py (v3.33)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
+# launcher.py (v3.34)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -68,9 +68,8 @@ IDLE_SECONDS = 15          # 3.22: "not working" = no keyboard / mouse input for
 IDLE_MAX_WAIT_SECONDS = 60  # 3.25 (was 10 * 60, owner 2026-12-19: one profile waited 512 s while he worked): if you never stop, the profile is opened anyway after this long (the tool must not wait for ever)
 IDLE_POLL_SECONDS = 0.5    # 3.22: how often the last-input time is looked at while waiting
 RESET_EXTRA_SECONDS = 5 * 60      # 3.13 (owner): a profile that hit the limit is opened again at its reset time PLUS this much
-RESET_RETRY_SECONDS = 5 * 60      # 3.13 (owner): still at the limit when opened again -> try again after this much more
 RESET_MAX_TRIES = 12              # 3.13: after this many failed re-openings of one profile the launcher gives up on it (logged)
-RESET_FALLBACK_SECONDS = 5 * 3600 # 3.13: the page text had no readable reset time -> guess the usual 5-hour window (logged)
+RESET_FALLBACK_SECONDS = 30 * 60  # 3.34 (owner, 2026-12-25; was 5 h): no readable reset time in the text -> open again after this long and look (logged)
 STAY_ALIVE_AFTER_FINISH = True    # 3.15: after the last batch the launcher keeps running (a profile left open can hit the limit hours later and must be opened again after its reset). Close its window to stop it.
 RESET_WATCH_SECONDS = 45 * 60     # 3.13: a re-opened profile that neither finishes nor reports the limit for this long counts as failed (3.33: tried again, not dropped)
 # 3.33 (owner, 2026-12-25: no profile may be missed): a profile that did not answer / did not finish is opened again. NEVER given up.
@@ -293,10 +292,8 @@ def schedule_reset(p, text):
             when = datetime.fromtimestamp(t)
         at = (t if t > now else now) + RESET_EXTRA_SECONDS
         note = f"reset time {when.strftime('%d %b %H:%M')} + {RESET_EXTRA_SECONDS // 60} min"
-    elif e:
-        at, note = now + RESET_RETRY_SECONDS, f"no readable reset time, retry after {RESET_RETRY_SECONDS // 60} min"
     else:
-        at, note = now + RESET_FALLBACK_SECONDS + RESET_EXTRA_SECONDS, f"no readable reset time in the text, guessing {RESET_FALLBACK_SECONDS // 3600} h + {RESET_EXTRA_SECONDS // 60} min"
+        at, note = now + RESET_FALLBACK_SECONDS, f"no readable reset time in the text, looking again after {RESET_FALLBACK_SECONDS // 60} min"
     if tries >= RESET_MAX_TRIES:
         at = max(at, now + RETRY_FAILED_MAX_SECONDS)  # 3.33: never given up, only opened less often
         note += f"; still at the limit after {tries} re-openings, not before 1 hour"
@@ -1129,7 +1126,7 @@ def main():
     trim_log()
     with _diary_lock:
         trim_problems()  # 3.20 (under the diary lock: the server thread may already be logging)
-    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.33 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
+    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.34 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
     diary(_start, _start, force=True)  # 3.20: marks where each run begins in problems.log
     chrome = find_chrome()
     remaining = find_profiles()

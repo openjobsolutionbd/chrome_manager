@@ -232,7 +232,7 @@
     for (let i = 1; i <= 4 && p && p !== document.body; i++, p = p.parentElement) {
       const t = barText(p, el);
       if (t.length > 200) return false; // bigger than the small box
-      if (/this response didn['\u2019]t load/.test(t)) return true;
+      if (/this response didn['\u2019]t load|can['\u2019]t reach claude/.test(t)) return true; // 3.34: second box, real log 2026-12-25
     }
     return false;
   }
