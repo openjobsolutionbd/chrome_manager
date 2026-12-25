@@ -1,4 +1,4 @@
-# launcher.py (v3.32)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
+# launcher.py (v3.33)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -72,7 +72,10 @@ RESET_RETRY_SECONDS = 5 * 60      # 3.13 (owner): still at the limit when opened
 RESET_MAX_TRIES = 12              # 3.13: after this many failed re-openings of one profile the launcher gives up on it (logged)
 RESET_FALLBACK_SECONDS = 5 * 3600 # 3.13: the page text had no readable reset time -> guess the usual 5-hour window (logged)
 STAY_ALIVE_AFTER_FINISH = True    # 3.15: after the last batch the launcher keeps running (a profile left open can hit the limit hours later and must be opened again after its reset). Close its window to stop it.
-RESET_WATCH_SECONDS = 45 * 60     # 3.13: a re-opened profile that neither finishes nor reports the limit for this long is dropped from the plan
+RESET_WATCH_SECONDS = 45 * 60     # 3.13: a re-opened profile that neither finishes nor reports the limit for this long counts as failed (3.33: tried again, not dropped)
+# 3.33 (owner, 2026-12-25: no profile may be missed): a profile that did not answer / did not finish is opened again. NEVER given up.
+RETRY_FAILED_SECONDS = 5 * 60       # first retry after this long; doubled after every further failure ...
+RETRY_FAILED_MAX_SECONDS = 60 * 60  # ... up to this long (a profile that is not logged in must not open every 5 minutes for ever)
 CLOSE_OLD_CHROME = True    # 3.1: at start, close every Chrome that is already open (all profiles), then open the profiles fresh
 CLOSE_WAIT_SECONDS = 60    # 3.1: how long to wait for Chrome to close by itself before it is closed by force
 # 3.3: Chrome slows down windows that are covered or minimized (timers, priority). The first Chrome that starts decides this for
@@ -262,12 +265,24 @@ def parse_reset(text, now):
     return None
 
 
+def plan_retry(p, why):
+    """3.33: the profile failed: put it on the list of profiles to open again. Called with the lock held. The entry is removed only when
+    the profile finishes well or reports the limit (then the limit time replaces it)."""
+    e = reset_due.get(p)
+    if e and not e.get("reopened_at"):
+        return
+    fail = (e.get("fail", 0) if e else 0) + 1
+    delay = min(RETRY_FAILED_SECONDS * 2 ** min(fail - 1, 10), RETRY_FAILED_MAX_SECONDS)
+    reset_due[p] = {"at": time.time() + delay, "tries": e["tries"] if e else 0, "fail": fail}
+    log(p, f"NOT DONE ({why}) - will be opened again in {delay // 60} min (failure {fail})")
+
+
 def schedule_reset(p, text):
     """3.13 (owner, 2026-12-12): a profile that hit the limit is opened again at its reset time + 5 minutes. If it is still at the limit
     then, it is tried again 5 minutes later, and so on. Called with the lock held, from the /limit answer."""
     now = time.time()
     e = reset_due.get(p)
-    if e and not e.get("reopened_at"):
+    if e and not e.get("reopened_at") and not e.get("fail"):
         return  # already planned: the same limit may be reported more than once
     tries = (e["tries"] + 1) if e else 0
     when = parse_reset(text, datetime.now())
@@ -283,9 +298,8 @@ def schedule_reset(p, text):
     else:
         at, note = now + RESET_FALLBACK_SECONDS + RESET_EXTRA_SECONDS, f"no readable reset time in the text, guessing {RESET_FALLBACK_SECONDS // 3600} h + {RESET_EXTRA_SECONDS // 60} min"
     if tries >= RESET_MAX_TRIES:
-        reset_due.pop(p, None)
-        log(p, f"GIVING UP: still at the limit after {RESET_MAX_TRIES} re-openings - open this profile by hand later")
-        return
+        at = max(at, now + RETRY_FAILED_MAX_SECONDS)  # 3.33: never given up, only opened less often
+        note += f"; still at the limit after {tries} re-openings, not before 1 hour"
     reset_due[p] = {"at": at, "tries": tries}
     log(p, f"will be opened again at {time.strftime('%d %b %H:%M', time.localtime(at))} ({note}){' - try ' + str(tries + 1) if tries else ''}")
 
@@ -300,7 +314,7 @@ def save_plan():
     global _plan_written
     try:
         with lock:
-            data = {p: {"at": e["at"], "tries": e["tries"]} for p, e in reset_due.items() if not e.get("reopened_at")}
+            data = {p: {"at": e["at"], "tries": e["tries"]} for p, e in reset_due.items() if not e.get("reopened_at") and not e.get("fail")}  # 3.33: a failed profile is simply opened with the others after a restart
         text = json.dumps(data, indent=1, sort_keys=True)
         if text == _plan_written:
             return
@@ -361,11 +375,24 @@ def reset_step(chrome):
     due = []
     with lock:
         for p, e in list(reset_due.items()):
+            s = state.get(p)
             if e.get("reopened_at"):
-                if now - e["reopened_at"] > RESET_WATCH_SECONDS:
-                    reset_due.pop(p, None)
-                    log(p, f"re-opened after the limit but no result for {RESET_WATCH_SECONDS // 60} min - not watched any more")
+                # 3.33: not dropped any more, and a silent one is noticed long before the 45 minutes
+                wait = NO_EXTENSION_SECONDS + NET_SLOW_EXTRA_SECONDS
+                if s and s.get("launched") and s["hello"] is None and not s["finished"] and now - s["launched"] > wait:
+                    s["finished"], s["result"] = True, "no extension"
+                    plan_retry(p, f"no answer for {wait} s after it was opened again")
+                elif s and s["hello"] is not None and not s["finished"] and now - (s.get("last_ping") or s["hello"]) > PROFILE_SILENT_SECONDS:
+                    s["finished"], s["result"] = True, "stuck"
+                    plan_retry(p, f"silent for {PROFILE_SILENT_SECONDS} s")
+                elif now - e["reopened_at"] > RESET_WATCH_SECONDS:
+                    if s:
+                        s["finished"], s["result"] = True, "stuck"
+                    plan_retry(p, f"no result for {RESET_WATCH_SECONDS // 60} min")
             elif e["at"] <= now:
+                if e.get("fail") and s and not s["finished"] and now - (s.get("last_ping") or 0) < PROFILE_SILENT_SECONDS:
+                    e["at"] = now + RETRY_FAILED_SECONDS  # 3.33: it is alive and still working: look again later
+                    continue
                 due.append(p)
     for i in range(0, len(due), BATCH_SIZE):
         group = due[i:i + BATCH_SIZE]
@@ -377,9 +404,11 @@ def reset_step(chrome):
                 if not e or e.get("reopened_at"):
                     continue
                 e["reopened_at"] = time.time()
-                state[p] = {"hello": None, "finished": False, "result": None, "launched": time.time()}
+                state[p] = {"hello": None, "finished": False, "result": None}  # "launched" is set after the real opening
             log(p, f"reset time + {RESET_EXTRA_SECONDS // 60} min reached -> opening this profile again" + (f" (try {e['tries'] + 1})" if e["tries"] else ""))
             launch(chrome, p)
+            with lock:
+                state[p]["launched"] = time.time()  # 3.33: counted from the real opening, not from before the idle wait
             launched.append(p)
             time.sleep(LAUNCH_GAP)
         end = time.time() + NO_EXTENSION_SECONDS
@@ -462,8 +491,8 @@ class Handler(BaseHTTPRequestHandler):
                 if s["finished"] and s["result"] in ("no extension", "stuck") and p not in current_batch:
                     # 3.4: the extension answered AFTER its batch was closed. Its work goes on by itself; the summary
                     # must not call it "no extension" any more (it shows as "late")
-                    s["result"] = "late"
-                    log(p, "extension answered late (after its batch was closed) - it is working; counted as 'late', not as a problem")
+                    s["finished"], s["result"] = False, None  # 3.33: its end is watched again (a failed walk must be retried)
+                    log(p, "extension answered late (after its batch was closed) - it is working, watching it again")
                 if s["finished"]:
                     # 2.9: launcher is finished with this profile; its window stays open (only the limit closes it).
                     # 3.1: after a normal finish the extension may close its own first tab ("finished"); it never closes a profile.
@@ -482,13 +511,15 @@ class Handler(BaseHTTPRequestHandler):
                         if status in ("", "ok", "limit"):
                             s["result"] = "open"
                             log(p, "no limit -> profile stays OPEN, next batch may start")
-                            if reset_due.get(p, {}).get("reopened_at") and reset_due.pop(p, None):
-                                log(p, "opened again after the limit reset: no limit now, the paused chats were continued - done with this profile")
+                            e = reset_due.get(p)
+                            if e and (e.get("reopened_at") or e.get("fail")):
+                                reset_due.pop(p, None)
+                                log(p, "opened again: no limit now, the paused chats were continued - done with this profile")
                         else:
                             s["result"] = "problem"
                             log(p, f"PROBLEM: {status} -> profile stays open")
-                            if reset_due.get(p, {}).get("reopened_at"):
-                                reset_due.pop(p, None)
+                            if p not in current_batch:  # a profile of the running batch is planned when the batch ends
+                                plan_retry(p, "the walk did not finish")
         self.send_response(200)
         self.send_header("Content-Type", "text/plain")
         self.end_headers()
@@ -1098,7 +1129,7 @@ def main():
     trim_log()
     with _diary_lock:
         trim_problems()  # 3.20 (under the diary lock: the server thread may already be logging)
-    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.32 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
+    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.33 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
     diary(_start, _start, force=True)  # 3.20: marks where each run begins in problems.log
     chrome = find_chrome()
     remaining = find_profiles()
@@ -1210,6 +1241,9 @@ def main():
                     s["finished"] = True
                     s["result"] = "timeout"
                     log(p, "TIMEOUT: the batch took too long, this profile did not finish")
+            for p in batch:
+                if state[p]["result"] in ("timeout", "no extension", "problem", "stuck"):
+                    plan_retry(p, state[p]["result"])  # 3.33
             current_batch.clear()
         for p in batch:
             results[p] = state[p]["result"]
