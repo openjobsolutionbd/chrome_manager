@@ -221,8 +221,11 @@
   }
   // 3.32 (owner's screenshot): the box "This response didn't load" has its own "Try again" and no limit words.
   // It is pressed at most LOAD_RETRY_MAX times in one tab (every retry may use the free limit).
+  // 3.33 (owner: no click may be missed): 3 per 10 minutes, not 3 for ever
   const LOAD_RETRY_MAX = 3;
-  let loadRetries = 0;
+  const LOAD_RETRY_WINDOW_MS = 600000;
+  let loadRetries = []; // times of the recent presses
+  const mayRetryLoad = () => (loadRetries = loadRetries.filter((t) => Date.now() - t < LOAD_RETRY_WINDOW_MS)).length < LOAD_RETRY_MAX;
   function inLoadFailBox(el) {
     if (actionName(el) !== "try again") return false;
     let p = el.parentElement;
@@ -242,12 +245,12 @@
       if (score !== null && score < bestScore) { best = e; bestScore = score; }
     }
     // only a button inside the paused / limit bar counts; a "Try again" elsewhere on the page is left alone
-    if (!best && loadRetries < LOAD_RETRY_MAX) best = els.find(inLoadFailBox) || null;
+    if (!best && mayRetryLoad()) best = els.find(inLoadFailBox) || null;
     return best;
   }
   // full press (pointer + mouse + click), in case the page ignores a bare click()
   function press(el) {
-    if (inLoadFailBox(el)) loadRetries++;
+    if (inLoadFailBox(el)) loadRetries.push(Date.now());
     try {
       for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup"])
         el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window }));
@@ -256,6 +259,12 @@
   }
   // if the page shows a limit text but no button is found, write what the page really contains into the log
   let diagCount = 0, diagLast = 0;
+  // 3.33: the words around a "Try again" that is not pressed, so that the box can be recognised later (chat text left out)
+  function nearText(el) {
+    let p = el.parentElement, t = "";
+    for (let i = 1; i <= 4 && p && p !== document.body && t.length < 30; i++, p = p.parentElement) t = barText(p, el);
+    return t.slice(0, 100);
+  }
   function diagnose() {
     if (diagCount >= 5 || Date.now() - diagLast < 20000) return;
     if (!/usage ran out|usage limit|try again/.test(norm(document.body ? document.body.innerText : ""))) return;
@@ -264,7 +273,7 @@
     const items = [...document.querySelectorAll("button,[role='button'],a")]
       .filter((e) => /continue|try again|retry/i.test(e.textContent || ""))
       .slice(0, 6)
-      .map((e) => `${e.tagName.toLowerCase()} "${norm(e.textContent).slice(0, 40)}" shown=${shown(e)} disabled=${!!e.disabled || e.getAttribute("aria-disabled")} ctx=${limitContext(e)}`);
+      .map((e) => `${e.tagName.toLowerCase()} "${norm(e.textContent).slice(0, 40)}" shown=${shown(e)} disabled=${!!e.disabled || e.getAttribute("aria-disabled")} ctx=${limitContext(e)}${/try again/i.test(e.textContent || "") && limitContext(e) === null ? ` near="${nearText(e)}"` : ""}`);
     log("DIAG: limit text on the page but no clickable Continue found. Candidates: " + (items.join(" | ") || "none"));
   }
 
