@@ -206,7 +206,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   // 3.6 (owner): before chat tabs are opened, ask launcher.py whether the PC is too busy (RAM / CPU at 70 %). "wait" -> content.js waits.
   if (msg.type === "gate") {
-    call("/gate").then((r) => sendResponse(r === "wait" ? "wait" : "go"));
+    call(`/gate?profile=${q(msg.profile)}`).then((r) => sendResponse(r === "wait" ? "wait" : "go"));
     return true;
   }
   if (msg.type === "log") {
@@ -236,7 +236,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.done) stopPingWatch(); // 3.21: the walk is over, nothing to watch
     // 2.9: launcher.py never says "close" any more. A profile is closed only by the limit message (above).
     const tabId = sender.tab && sender.tab.id, tabWin = sender.tab && sender.tab.windowId;
-    call(`/ping?profile=${q(msg.profile)}&done=${msg.done ? 1 : 0}&status=${q(msg.status)}`).then(async (reply) => {
+    call(`/ping?profile=${q(msg.profile)}&run=${q(msg.run)}&done=${msg.done ? 1 : 0}&status=${q(msg.status)}`).then(async (reply) => {
       // 3.1: launcher.py says "finished" after a normal finish: the first (list) tab is no longer needed, so only the chat tabs stay.
       // Only when the walk opened chat tabs and there is another tab in the window (closing the last tab would close the window).
       if (reply !== "finished" || !msg.closeMe || tabId == null) return;
