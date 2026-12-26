@@ -1,4 +1,4 @@
-# launcher.py (v3.34)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
+# launcher.py (v3.35)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -302,9 +302,10 @@ def schedule_reset(p, text):
 
 
 _plan_written = None
+_plan_lock = threading.Lock()  # 3.35: two threads save the plan
 
 
-def save_plan():
+def _save_plan():
     """3.19: writes the waiting profiles (profile -> time, tries) to reset_plan.json, only when something changed. A profile that is already
     re-opened and being watched is NOT written: if the launcher stops then, that profile is simply opened normally at the next start.
     Never raises (a failed write must not stop the loop)."""
@@ -322,6 +323,11 @@ def save_plan():
         _plan_written = text
     except Exception as e:
         log("", f"could not save {os.path.basename(PLAN_FILE)} (going on): {type(e).__name__}: {e}")
+
+
+def save_plan():
+    with _plan_lock:
+        _save_plan()
 
 
 def load_plan(profiles):
@@ -367,32 +373,54 @@ def reset_loop(chrome):
             log("", f"reset loop error (going on): {type(e).__name__}: {e}")
 
 
+def watch_reopened():
+    """3.35: looks after the profiles that were opened again (no answer / silent / no result -> planned once more). It runs in its OWN
+    thread: before, this was part of reset_step, which can be busy for an hour opening a long list, so nothing was checked meanwhile."""
+    now = time.time()
+    with lock:
+        for p, e in list(reset_due.items()):
+            if not e.get("reopened_at"):
+                continue
+            s = state.get(p)
+            # 3.33: not dropped any more, and a silent one is noticed long before the 45 minutes
+            wait = NO_EXTENSION_SECONDS + NET_SLOW_EXTRA_SECONDS
+            if s and s.get("launched") and s["hello"] is None and not s["finished"] and now - s["launched"] > wait:
+                s["finished"], s["result"] = True, "no extension"
+                plan_retry(p, f"no answer for {wait} s after it was opened again")
+            elif s and s["hello"] is not None and not s["finished"] and now - (s.get("last_ping") or s["hello"]) > PROFILE_SILENT_SECONDS:
+                s["finished"], s["result"] = True, "stuck"
+                plan_retry(p, f"silent for {PROFILE_SILENT_SECONDS} s")
+            elif now - e["reopened_at"] > RESET_WATCH_SECONDS:
+                if s:
+                    s["finished"], s["result"] = True, "stuck"
+                plan_retry(p, f"no result for {RESET_WATCH_SECONDS // 60} min")
+
+
+def watch_loop():
+    while True:
+        time.sleep(5)
+        save_plan()  # 3.35: also saved while the opening thread is busy
+        try:
+            watch_reopened()
+        except Exception as e:
+            log("", f"watch loop error (going on): {type(e).__name__}: {e}")
+
+
 def reset_step(chrome):
+    """3.35: opens only ONE group (the longest overdue first) and returns, so a time that comes up meanwhile is not left behind the whole list."""
     now = time.time()
     due = []
     with lock:
         for p, e in list(reset_due.items()):
             s = state.get(p)
-            if e.get("reopened_at"):
-                # 3.33: not dropped any more, and a silent one is noticed long before the 45 minutes
-                wait = NO_EXTENSION_SECONDS + NET_SLOW_EXTRA_SECONDS
-                if s and s.get("launched") and s["hello"] is None and not s["finished"] and now - s["launched"] > wait:
-                    s["finished"], s["result"] = True, "no extension"
-                    plan_retry(p, f"no answer for {wait} s after it was opened again")
-                elif s and s["hello"] is not None and not s["finished"] and now - (s.get("last_ping") or s["hello"]) > PROFILE_SILENT_SECONDS:
-                    s["finished"], s["result"] = True, "stuck"
-                    plan_retry(p, f"silent for {PROFILE_SILENT_SECONDS} s")
-                elif now - e["reopened_at"] > RESET_WATCH_SECONDS:
-                    if s:
-                        s["finished"], s["result"] = True, "stuck"
-                    plan_retry(p, f"no result for {RESET_WATCH_SECONDS // 60} min")
-            elif e["at"] <= now:
+            if not e.get("reopened_at") and e["at"] <= now:
                 if e.get("fail") and s and not s["finished"] and now - (s.get("last_ping") or 0) < PROFILE_SILENT_SECONDS:
                     e["at"] = now + RETRY_FAILED_SECONDS  # 3.33: it is alive and still working: look again later
                     continue
                 due.append(p)
-    for i in range(0, len(due), BATCH_SIZE):
-        group = due[i:i + BATCH_SIZE]
+        due.sort(key=lambda p: reset_due[p]["at"])
+    group = due[:BATCH_SIZE]
+    if group:
         wait_for_ram()
         launched = []
         for p in group:
@@ -1126,13 +1154,14 @@ def main():
     trim_log()
     with _diary_lock:
         trim_problems()  # 3.20 (under the diary lock: the server thread may already be logging)
-    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.34 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
+    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.35 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
     diary(_start, _start, force=True)  # 3.20: marks where each run begins in problems.log
     chrome = find_chrome()
     remaining = find_profiles()
     waiting = load_plan(remaining)  # 3.19: profiles still waiting for their limit reset are not opened now
     remaining = [p for p in remaining if p not in waiting]
     close_old_chrome()  # 3.2: only after chrome.exe and the profile list were found, so a launcher that stops early has not closed anything
+    threading.Thread(target=watch_loop, daemon=True).start()  # 3.35
     threading.Thread(target=reset_loop, args=(chrome,), daemon=True).start()  # 3.13: opens limit profiles again after their reset time (3.19: started after the old Chrome was closed)
     log("", f"===== START: {len(remaining)} profiles, batch size {BATCH_SIZE}" + (f"; {len(waiting)} more wait for their limit reset" if waiting else "") + " =====")
     if check_extensions(remaining):

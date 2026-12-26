@@ -107,6 +107,7 @@ async function closeAll() {
   wins.forEach((w) => chrome.windows.remove(w.id).catch(() => {}));
 }
 
+const LIMIT_TELL_MAX_MS = 10000; // 3.35 (was 3 s, one try)
 const q = (s) => encodeURIComponent(s || "");
 
 // 3.21 (DIAGNOSIS ONLY, changes nothing): the real log of 2026-12-13 shows profiles whose first tab stopped pinging right after the chat tabs
@@ -214,13 +215,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg.type === "limit") {
     // the extension closes the profile itself (v2.1). It still tells launcher.py (for the log and the
-    // batch), waits at most 3 s for the answer (3.28; was 0.6 s: real logs lost limit reports, so the profile was never planned for re-opening), then closes whether or not launcher.py answered.
+    // batch), waits at most LIMIT_TELL_MAX_MS for the answer (3.28; was 0.6 s: real logs lost limit reports, so the profile was never planned for re-opening), then closes whether or not launcher.py answered.
     // Only a tab that carries a profile name (opened by launcher.py) may close Chrome.
     // 3.13: no window is kept any more (the line also carries the reset time, launcher.py plans the re-opening from it).
     stopPingWatch(); // 3.21: the profile closes now, pings will stop (normal)
     if (msg.profile) {
-      const told = call(`/limit?profile=${q(msg.profile)}&line=${q(msg.line)}`);
-      Promise.race([told, new Promise((r) => setTimeout(r, 3000))]).then(() => closeAll());
+      // 3.35: one lost report = the profile is never opened again. So it is sent again (every second) until launcher.py answers "ok";
+      // after LIMIT_TELL_MAX_MS the profile closes anyway (launcher.py not running).
+      const told = (async () => {
+        const end = Date.now() + LIMIT_TELL_MAX_MS;
+        while ((await call(`/limit?profile=${q(msg.profile)}&line=${q(msg.line)}`)) !== "ok" && Date.now() < end)
+          await new Promise((r) => setTimeout(r, 1000));
+      })();
+      Promise.race([told, new Promise((r) => setTimeout(r, LIMIT_TELL_MAX_MS))]).then(() => closeAll());
     }
     return;
   }
