@@ -5,6 +5,12 @@
   // profile name given by launcher.py in the address (#cm=Profile%201)
   let PROFILE = "";
   let FROM_LAUNCHER = false; // 3.1: this page was opened by launcher.py right now (the address itself carries #cm=)
+  let RUN = ""; // 3.36: the number of this opening (launcher.py), sent with every ping
+  try {
+    const r = location.hash.match(/[#&]run=(\d+)/);
+    if (r) sessionStorage.setItem("clc_run", r[1]);
+    RUN = sessionStorage.getItem("clc_run") || "";
+  } catch (e) {}
   try {
     const m = location.hash.match(/cm=([^&]+)/);
     if (m) {
@@ -332,7 +338,7 @@
       for (;;) {
         // 3.1: closeMe = the walk finished fine and opened chat tabs: when launcher.py has counted this profile as finished,
         // background.js closes THIS first tab only (the chat tabs stay). Never when something went wrong, never the last tab.
-        send({ type: "ping", profile: PROFILE, done: walkDone, status: walkStatus, closeMe: walkDone && walkStatus === "ok" && openedChats > 0 });
+        send({ type: "ping", profile: PROFILE, run: RUN, done: walkDone, status: walkStatus, closeMe: walkDone && walkStatus === "ok" && openedChats > 0 });
         await sleep(1000); // 2.6: 2 s -> 1 s, so a "finished" answer reaches the first tab sooner (since 2.9 launcher.py never says "close")
       }
     })();
@@ -438,7 +444,7 @@
       // 3.6 (owner): while the PC is too busy (launcher.py says "wait": RAM or CPU at 70 %) no new chat tab is opened.
       // The work goes on by itself when the load is lower. A limit message still ends the walk.
       let gateLogged = false;
-      while ((await ask({ type: "gate" })) === "wait") {
+      while ((await ask({ type: "gate", profile: PROFILE })) === "wait") {
         if (!gateLogged) { gateLogged = true; log("PC is too busy (RAM/CPU limit) - waiting before opening the next chat tab"); }
         if (limitShown()) return "limit";
         await sleep(3000);
@@ -527,9 +533,11 @@
           .finally(() => {
             walking = false;
             walkDone = true;
-            send({ type: "walkFinished" }); // 3.4: from now on this window's walk counts as complete (not repeated)
+            // 3.36: a walk that failed before it opened any chat tab ("Can't reach Claude") is NOT marked complete, so that the
+            // reload by "Try again" walks again (real log 2026-12-26: Profile 12 pressed it again and again and never walked).
+            if (walkStatus === "ok" || openedChats > 0) send({ type: "walkFinished" }); // 3.4: from now on this window's walk counts as complete (not repeated)
             // 3.18: tell launcher.py at once (the next ping would come up to 1 s later)
-            send({ type: "ping", profile: PROFILE, done: true, status: walkStatus, closeMe: walkStatus === "ok" && openedChats > 0 });
+            send({ type: "ping", profile: PROFILE, run: RUN, done: true, status: walkStatus, closeMe: walkStatus === "ok" && openedChats > 0 });
           });
       else {
         // 2.7: this window already did its walk (the page was reloaded in the middle of it, or a second

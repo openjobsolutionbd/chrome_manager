@@ -1,4 +1,4 @@
-# launcher.py (v3.35)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
+# launcher.py (v3.36)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -478,6 +478,9 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/gate":
             # 3.6: the extension asks before it opens chat tabs: "wait" while RAM or CPU is at its limit
             body = b"wait" if load_busy()[0] else b"go"
+            if body == b"wait":
+                with lock:
+                    note_gate_wait(state.get(p), time.time())
             self.send_response(200)
             self.send_header("Content-Type", "text/plain")
             self.send_header("Content-Length", str(len(body)))
@@ -505,6 +508,8 @@ class Handler(BaseHTTPRequestHandler):
                     log(p, f"LIMIT reached later (profile was left open), {what}. Text seen: " + text)
                 schedule_reset(p, text)  # 3.13
                 reply = "ok"
+            elif s and u.path == "/ping" and stale_ping(s, (q.get("run") or [""])[0]):
+                pass  # 3.36: a tab left over from an earlier opening of this profile says nothing about the new one
             elif s and u.path == "/ping":
                 now = time.time()
                 s["last_ping"] = now  # 3.7: for the silence check in the batch loop
@@ -755,6 +760,23 @@ def net_slow():
         return True, f"claude.ai NOT reachable in 4 s ({type(e).__name__})"
 
 
+def stale_ping(s, run):
+    """3.36: real 3.35 log: the old, still open first tab of a profile answered for the NEW opening, even before the window was opened
+    (Profile 21 21:56:49: "no limit ... done with this profile", opened 21:57:49), so the profile was dropped from the plan without any work.
+    A ping without a number (extension not updated yet) is accepted as before."""
+    return bool(run) and run != s.get("run")
+
+
+def note_gate_wait(s, now):
+    """3.36: time a profile spends waiting because the PC is too busy is not counted against its PROFILE_MAX_SECONDS."""
+    if not s:
+        return
+    last = s.get("gate_at")
+    if last is not None and now - last <= 10:  # the extension asks every 3 s
+        s["gated"] = s.get("gated", 0) + (now - last)
+    s["gate_at"] = now
+
+
 def give_up_reason(s, now, wait_limit):
     """3.19: why this profile would be given up right now ('noext' / 'silent' / 'max'), or None. Same rules as before 3.19, plus the one-time
     extra time (s['extra']) a profile gets when the internet is slow."""
@@ -766,7 +788,7 @@ def give_up_reason(s, now, wait_limit):
     quiet = now - (s.get("last_ping") or s["hello"])
     if quiet > PROFILE_SILENT_SECONDS + extra:
         return "silent"
-    if now - s["hello"] > PROFILE_MAX_SECONDS + extra:
+    if now - s["hello"] - s.get("gated", 0) > PROFILE_MAX_SECONDS + extra:
         return "max"
     return None
 
@@ -1119,6 +1141,9 @@ def watch_started(chrome, p, launched_at):
         pass
 
 
+_run_no = [int(time.time())]  # 3.36: every opening gets its own number, sent back with each ping
+
+
 def launch(chrome, p, again=False):
     global focus_guard_until
     with launch_lock:  # 3.26 (owner 2026-12-20: windows of other profiles popped up in front of his work): never two profile windows in the same second
@@ -1127,13 +1152,18 @@ def launch(chrome, p, again=False):
             time.sleep(wait)
         wait_for_idle(p)  # 3.22 (owner): not while he is typing; the focus guard time below starts only after the wait
         focus_guard_until = time.time() + FOCUS_GUARD_SECONDS
+        with lock:
+            _run_no[0] += 1
+            run = str(_run_no[0])
+            if p in state:
+                state[p]["run"] = run
         subprocess.Popen([
             chrome,
             f"--profile-directory={p}",
             "--start-maximized",
             *CHROME_NO_SLOWDOWN,
             "--new-window",
-            f"{URL}#cm={quote(p)}",
+            f"{URL}#cm={quote(p)}&run={run}",
         ])
         _last_launch[0] = time.time()
         launched_at = _last_launch[0]
@@ -1154,7 +1184,7 @@ def main():
     trim_log()
     with _diary_lock:
         trim_problems()  # 3.20 (under the diary lock: the server thread may already be logging)
-    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.35 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
+    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.36 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
     diary(_start, _start, force=True)  # 3.20: marks where each run begins in problems.log
     chrome = find_chrome()
     remaining = find_profiles()
