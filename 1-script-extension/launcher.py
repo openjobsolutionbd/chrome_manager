@@ -1,4 +1,4 @@
-# launcher.py (v3.36)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
+# launcher.py (v3.37)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -50,7 +50,7 @@ PROBLEM_MARKERS = (        # 3.20: a log line that contains one of these also go
 )
 LOG_KEEP_DAYS = 3          # 2.8: at every start, log lines older than this many days are deleted
 LOG_MAX_BYTES = 1_000_000  # 2.8: and the log is cut to its newest ~1 MB if it is still bigger
-RAM_LIMIT_PERCENT = 70     # 3.0: PC memory (RAM) used at or above this -> do NOT open the next batch, wait until it is below (3.6: 80 -> 70, owner)
+RAM_LIMIT_PERCENT = 80     # 3.37 (owner, 2026-12-27: 70 -> 80, waits of up to 41 min). 3.0: PC memory (RAM) used at or above this -> do NOT open the next batch, wait until it is below (3.6: 80 -> 70, owner)
 CPU_LIMIT_PERCENT = 70     # 3.6 (owner): processor use (average of the last CPU_AVG_SECONDS) at or above this -> same waiting, so the PC does not get slow or hang
 CPU_AVG_SECONDS = 5        # 3.6: one short CPU spike must not stop the work, so the average of the last seconds counts
 RAM_CHECK_SECONDS = 5      # 3.0: how often to look at the RAM while waiting
@@ -477,6 +477,11 @@ class Handler(BaseHTTPRequestHandler):
         p = (q.get("profile") or [""])[0]
         if u.path == "/gate":
             # 3.6: the extension asks before it opens chat tabs: "wait" while RAM or CPU is at its limit
+            if not p:
+                global old_gate_warned
+                if not old_gate_warned:
+                    old_gate_warned = True
+                    log("", "OLD background.js is running: copy extension/background.js into the extension folder again, then reload the extension")
             body = b"wait" if load_busy()[0] else b"go"
             if body == b"wait":
                 with lock:
@@ -716,7 +721,7 @@ def cpu_percent():
 
 
 def load_busy():
-    """3.6: (busy, text). busy = RAM or CPU is at or above its limit (owner, 2026-12-10: 70 % each)."""
+    """3.6: (busy, text). busy = RAM or CPU is at or above its limit (RAM 80 %, CPU 70 %)."""
     r, c = ram_percent(), cpu_percent()
     why = []
     if r is not None and r >= RAM_LIMIT_PERCENT:
@@ -760,6 +765,9 @@ def net_slow():
         return True, f"claude.ai NOT reachable in 4 s ({type(e).__name__})"
 
 
+old_gate_warned = False  # 3.37: a /gate without a profile name comes from a background.js older than 3.36
+
+
 def stale_ping(s, run):
     """3.36: real 3.35 log: the old, still open first tab of a profile answered for the NEW opening, even before the window was opened
     (Profile 21 21:56:49: "no limit ... done with this profile", opened 21:57:49), so the profile was dropped from the plan without any work.
@@ -795,7 +803,7 @@ def give_up_reason(s, now, wait_limit):
 
 def wait_for_ram():
     """3.0 (owner, 2026-12-08): while the PC is too busy the next batch is not opened. 3.6 (owner, 2026-12-10): RAM AND processor,
-    70 % each. The launcher keeps running (limit messages and pings of the open profiles are still handled) and goes on as
+    since 3.37 RAM 80 %, CPU 70 %. The launcher keeps running (limit messages and pings of the open profiles are still handled) and goes on as
     soon as both are below the limit. Profiles that are already open are never touched. (Name kept; it waits for RAM and CPU.)"""
     waited_since, last_log = None, 0
     while True:
@@ -1177,14 +1185,14 @@ def main():
     except OSError:
         sys.exit(f"Port {PORT} is busy. Close the other launcher window first.")
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    threading.Thread(target=cpu_sampler, daemon=True).start()  # 3.6: CPU readings for the 70 % limit
+    threading.Thread(target=cpu_sampler, daemon=True).start()  # 3.6: CPU readings for the CPU limit
     if FOCUS_GUARD and os.name == "nt":
         threading.Thread(target=focus_guard_loop, daemon=True).start()  # 3.9: new windows must not steal the front
 
     trim_log()
     with _diary_lock:
         trim_problems()  # 3.20 (under the diary lock: the server thread may already be logging)
-    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.36 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
+    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.37 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
     diary(_start, _start, force=True)  # 3.20: marks where each run begins in problems.log
     chrome = find_chrome()
     remaining = find_profiles()
