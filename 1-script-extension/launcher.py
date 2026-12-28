@@ -1,4 +1,4 @@
-# launcher.py (v3.37)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
+# launcher.py (v3.38)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -516,6 +516,9 @@ class Handler(BaseHTTPRequestHandler):
             elif s and u.path == "/ping" and stale_ping(s, (q.get("run") or [""])[0]):
                 pass  # 3.36: a tab left over from an earlier opening of this profile says nothing about the new one
             elif s and u.path == "/ping":
+                if not (q.get("run") or [""])[0] and p not in old_ping_warned:
+                    old_ping_warned.add(p)
+                    log(p, "OLD background.js is running in this profile (no opening number) - if this line still shows in the next run, press the reload button of the extension in this profile")
                 now = time.time()
                 s["last_ping"] = now  # 3.7: for the silence check in the batch loop
                 if s["finished"] and s["result"] == "no extension" and p in current_batch:
@@ -765,6 +768,7 @@ def net_slow():
         return True, f"claude.ai NOT reachable in 4 s ({type(e).__name__})"
 
 
+old_ping_warned = set()  # 3.38: profiles already named in the "OLD background.js" line
 old_gate_warned = False  # 3.37: a /gate without a profile name comes from a background.js older than 3.36
 
 
@@ -772,6 +776,8 @@ def stale_ping(s, run):
     """3.36: real 3.35 log: the old, still open first tab of a profile answered for the NEW opening, even before the window was opened
     (Profile 21 21:56:49: "no limit ... done with this profile", opened 21:57:49), so the profile was dropped from the plan without any work.
     A ping without a number (extension not updated yet) is accepted as before."""
+    if s.get("run") is None:
+        return True  # 3.38: this opening has not started its window yet (idle wait), so the ping is from an old tab
     return bool(run) and run != s.get("run")
 
 
@@ -1192,7 +1198,7 @@ def main():
     trim_log()
     with _diary_lock:
         trim_problems()  # 3.20 (under the diary lock: the server thread may already be logging)
-    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.37 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
+    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.38 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
     diary(_start, _start, force=True)  # 3.20: marks where each run begins in problems.log
     chrome = find_chrome()
     remaining = find_profiles()
