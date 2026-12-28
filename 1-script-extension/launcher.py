@@ -518,7 +518,7 @@ class Handler(BaseHTTPRequestHandler):
             elif s and u.path == "/ping":
                 if not (q.get("run") or [""])[0] and p not in old_ping_warned:
                     old_ping_warned.add(p)
-                    log(p, "OLD background.js is running in this profile (no opening number) - it reloads itself within a few minutes")
+                    log(p, "OLD background.js is running in this profile (no opening number) - if this line still shows in the next run, press the reload button of the extension in this profile")
                 now = time.time()
                 s["last_ping"] = now  # 3.7: for the silence check in the batch loop
                 if s["finished"] and s["result"] == "no extension" and p in current_batch:
