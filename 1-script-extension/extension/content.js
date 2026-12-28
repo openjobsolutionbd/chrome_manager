@@ -268,7 +268,7 @@
   // 3.33: the words around a "Try again" that is not pressed, so that the box can be recognised later (chat text left out)
   function nearText(el) {
     let p = el.parentElement, t = "";
-    for (let i = 1; i <= 4 && p && p !== document.body && t.length < 30; i++, p = p.parentElement) t = barText(p, el);
+    for (let i = 1; i <= 10 && p && p !== document.body && t.length < 30; i++, p = p.parentElement) t = barText(p, el);
     return t.slice(0, 100);
   }
   function diagnose() {
@@ -338,7 +338,7 @@
       for (;;) {
         // 3.1: closeMe = the walk finished fine and opened chat tabs: when launcher.py has counted this profile as finished,
         // background.js closes THIS first tab only (the chat tabs stay). Never when something went wrong, never the last tab.
-        send({ type: "ping", profile: PROFILE, run: RUN, done: walkDone, status: walkStatus, closeMe: walkDone && walkStatus === "ok" && openedChats > 0 });
+        send({ type: "ping", profile: PROFILE, run: RUN, done: walkDone, status: walkStatus, closeMe: walkDone && walkStatus === "ok" && openedChats > 0 && onListPage() });
         await sleep(1000); // 2.6: 2 s -> 1 s, so a "finished" answer reaches the first tab sooner (since 2.9 launcher.py never says "close")
       }
     })();
@@ -374,7 +374,21 @@
       same = n > 0 && n === last ? same + 1 : 0;
       last = n;
       if (same >= 3) return;
+      if (n === 0 && Date.now() - t0 >= T.listReload) reloadListOnce();
     }
+  }
+
+  // 3.38 (real 3.37 log: Profile 33 showed the chat list page without any chat for the full 5 minutes, four times; a later opening found its
+  // chat in 4 s): reload the page ONCE in this opening. The address gets #cm= back, so the walk starts again after the reload.
+  function reloadListOnce() {
+    try {
+      const key = "clc_list_reload";
+      if (!PROFILE || sessionStorage.getItem(key) === (RUN || "1")) return;
+      sessionStorage.setItem(key, RUN || "1");
+      log(`no chat in the list after ${Math.round(T.listReload / 1000)} s - loading the page again (once)`);
+      history.replaceState(history.state, "", `${location.pathname}#cm=${encodeURIComponent(PROFILE)}${RUN ? "&run=" + RUN : ""}`);
+      location.reload();
+    } catch (e) {}
   }
 
   // timings copied from the user's video (milliseconds)
@@ -388,6 +402,7 @@
     maxTabs: 480000,      // longest wait for one group of chat tabs to finish (2.4: 180 -> 480 s; must be longer than maxLoad + the Continue search)
     tabsAtOnce: 5,        // chats opened together (3.18 owner: speed; was 1 = one after another). The first is in front, the others in the background; since 3.3 the Chrome flags keep background tabs at full speed (real log 2026-12-12: hidden chat tabs loaded in 8-12 s and the watcher clicked in them)
     maxLoad: 300000,      // slow internet: wait up to this long for a page to load (2.4: 90 -> 300 s)
+    listReload: 60000,    // 3.38: chat list still empty after this long: load the page again, once
     maxPage: 600000,      // slow internet: first page / "View all" / chat list may take this long (2.4: 60-90 -> 600 s)
     loadNoTitle: 20000,   // chat title never changed: accept the page as loaded after this long
     stableMs: 800,        // page text unchanged for this long (and readyState complete) = chat loaded (3.18: 1500 -> 800)
@@ -537,7 +552,7 @@
             // reload by "Try again" walks again (real log 2026-12-26: Profile 12 pressed it again and again and never walked).
             if (walkStatus === "ok" || openedChats > 0) send({ type: "walkFinished" }); // 3.4: from now on this window's walk counts as complete (not repeated)
             // 3.18: tell launcher.py at once (the next ping would come up to 1 s later)
-            send({ type: "ping", profile: PROFILE, run: RUN, done: true, status: walkStatus, closeMe: walkStatus === "ok" && openedChats > 0 });
+            send({ type: "ping", profile: PROFILE, run: RUN, done: true, status: walkStatus, closeMe: walkStatus === "ok" && openedChats > 0 && onListPage() });
           });
       else {
         // 2.7: this window already did its walk (the page was reloaded in the middle of it, or a second

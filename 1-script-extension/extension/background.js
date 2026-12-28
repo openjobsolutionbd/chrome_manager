@@ -14,24 +14,28 @@ async function call(path) {
 // manifest.json from disk; a different version number than the running one means new files. It never reloads while a walk is
 // running (the first tab pings every second), and at most 3 times in 30 minutes (no endless loop). The very first time (to get
 // this feature in) the reload button still has to be pressed by hand once per profile.
+// 3.38: the version of THIS script. Real 3.37 log: the folder held the new files and the manifest said 3.37, but Chrome still ran an
+// older background script in some profiles (it kept the copy it had). CI checks that this equals manifest.json.
+const CODE_VERSION = "3.38";
 const SELFCHECK_IDLE_MS = 120 * 1000;     // no walk activity for this long = safe to reload
 const SELFCHECK_MAX_RELOADS = 3;          // per SELFCHECK_WINDOW_MS
 const SELFCHECK_WINDOW_MS = 30 * 60 * 1000;
-let lastPing = 0;                          // last time the first tab pinged (= a walk is running)
+let lastPing = 0;                          // last time the first tab pinged
+let lastWalkPing = 0;                      // 3.38: last ping of a walk that is still running (a finished or failed one does not count)
 async function selfCheck() {
   try {
     const running = chrome.runtime.getManifest().version;
     const r = await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" });
     const disk = (await r.json()).version;
-    if (!disk || disk === running) return "same";
-    if (Date.now() - lastPing < SELFCHECK_IDLE_MS) return "busy";
+    if (!disk || (disk === running && disk === CODE_VERSION)) return "same";
+    if (Date.now() - lastWalkPing < SELFCHECK_IDLE_MS) return "busy";
     const got = await chrome.storage.local.get("selfReloads");
     const now = Date.now();
     const recent = (got.selfReloads || []).filter((t) => now - t < SELFCHECK_WINDOW_MS);
     if (recent.length >= SELFCHECK_MAX_RELOADS) return "limit";
     recent.push(now);
     await chrome.storage.local.set({ selfReloads: recent });
-    await Promise.race([call(`/log?profile=&msg=${encodeURIComponent(`extension files on disk are v${disk}, running v${running} -> reloading itself`)}`), new Promise((res) => setTimeout(res, 500))]);
+    await Promise.race([call(`/log?profile=&msg=${encodeURIComponent(`extension files on disk are v${disk}, running v${running} (background script v${CODE_VERSION}) -> reloading itself`)}`), new Promise((res) => setTimeout(res, 500))]);
     chrome.runtime.reload();
     return "reloading";
   } catch (e) {
@@ -233,6 +237,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg.type === "ping") {
     lastPing = Date.now();
+    if (!msg.done) lastWalkPing = lastPing;
     if (msg.done) stopPingWatch(); // 3.21: the walk is over, nothing to watch
     // 2.9: launcher.py never says "close" any more. A profile is closed only by the limit message (above).
     const tabId = sender.tab && sender.tab.id, tabWin = sender.tab && sender.tab.windowId;
