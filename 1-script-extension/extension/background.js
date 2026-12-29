@@ -16,7 +16,7 @@ async function call(path) {
 // this feature in) the reload button still has to be pressed by hand once per profile.
 // 3.38: the version of THIS script. Real 3.37 log: the folder held the new files and the manifest said 3.37, but Chrome still ran an
 // older background script in some profiles (it kept the copy it had). CI checks that this equals manifest.json.
-const CODE_VERSION = "3.39";
+const CODE_VERSION = "3.40";
 const SELFCHECK_IDLE_MS = 120 * 1000;     // no walk activity for this long = safe to reload
 const SELFCHECK_MAX_RELOADS = 3;          // per SELFCHECK_WINDOW_MS
 const SELFCHECK_WINDOW_MS = 30 * 60 * 1000;
