@@ -539,7 +539,7 @@
   } else if (FROM_LAUNCHER && (location.pathname === "/new" || location.pathname === "/" || onListPage())) {
     // 3.3: a walk starts only in the tab launcher.py opened (address/sessionStorage carries #cm=). A claude.ai page the
     // owner opens by hand (/new, /, chat list) never starts a walk, so it cannot disturb the work he is doing
-    chrome.runtime.sendMessage({ type: "shouldScan" }, (yes) => {
+    chrome.runtime.sendMessage({ type: "shouldScan", profile: PROFILE }, (yes) => {
       if (yes && yes === "resume") log("page was reloaded in the middle of the walk - starting the walk again (finished chats show no Continue button)");
       if (yes)
         walk()
