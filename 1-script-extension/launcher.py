@@ -1,4 +1,4 @@
-# launcher.py (v3.38)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
+# launcher.py (v3.39)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -514,7 +514,11 @@ class Handler(BaseHTTPRequestHandler):
                 schedule_reset(p, text)  # 3.13
                 reply = "ok"
             elif s and u.path == "/ping" and stale_ping(s, (q.get("run") or [""])[0]):
-                pass  # 3.36: a tab left over from an earlier opening of this profile says nothing about the new one
+                # 3.36: a tab left over from an earlier opening of this profile says nothing about the new one
+                # 3.39: say so once when the new window stays silent: the extension works in this profile, the new page does not answer
+                if s["hello"] is None and not s.get("old_tab_logged") and s.get("launched") and time.time() - s["launched"] > 60:
+                    s["old_tab_logged"] = True
+                    log(p, "DIAG: the new window has not answered for 60 s, but a tab from an earlier opening does (ignored)")
             elif s and u.path == "/ping":
                 if not (q.get("run") or [""])[0] and p not in old_ping_warned:
                     old_ping_warned.add(p)
@@ -1198,7 +1202,7 @@ def main():
     trim_log()
     with _diary_lock:
         trim_problems()  # 3.20 (under the diary lock: the server thread may already be logging)
-    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.38 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
+    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.39 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
     diary(_start, _start, force=True)  # 3.20: marks where each run begins in problems.log
     chrome = find_chrome()
     remaining = find_profiles()

@@ -16,7 +16,7 @@ async function call(path) {
 // this feature in) the reload button still has to be pressed by hand once per profile.
 // 3.38: the version of THIS script. Real 3.37 log: the folder held the new files and the manifest said 3.37, but Chrome still ran an
 // older background script in some profiles (it kept the copy it had). CI checks that this equals manifest.json.
-const CODE_VERSION = "3.38";
+const CODE_VERSION = "3.39";
 const SELFCHECK_IDLE_MS = 120 * 1000;     // no walk activity for this long = safe to reload
 const SELFCHECK_MAX_RELOADS = 3;          // per SELFCHECK_WINDOW_MS
 const SELFCHECK_WINDOW_MS = 30 * 60 * 1000;
@@ -90,6 +90,26 @@ async function windowFocused(winId) {
     return !!(await chrome.windows.get(winId)).focused;
   } catch (e) {
     return false;
+  }
+}
+
+// 3.39 (real log 2026-12-28: a profile opened 3 times kept 3 chat-list windows): a new walk closes the chat-list tabs that earlier openings
+// left behind. ONLY tabs on the chat list that launcher.py opened (#cm= in the address, or remembered here), never a chat, never the new tab,
+// never a tab of the focused window (the owner is in it). Never throws.
+async function closeOldListTabs(newTabId) {
+  try {
+    const known = (await chrome.storage.session.get("walkTabs")).walkTabs || [];
+    const tabs = await chrome.tabs.query({ url: ["https://claude.ai/chats*", "https://claude.ai/recents*"] });
+    let closed = 0;
+    for (const t of tabs) {
+      if (t.id === newTabId || !(known.includes(t.id) || /[#&]cm=/.test(t.url || ""))) continue;
+      if (await windowFocused(t.windowId)) continue;
+      try { await chrome.tabs.remove(t.id); closed++; } catch (e) {}
+    }
+    await chrome.storage.session.set({ walkTabs: [newTabId] });
+    return closed;
+  } catch (e) {
+    return 0;
   }
 }
 
@@ -305,6 +325,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (prev && !(prev.state === "running" && prev.tabId === tabId)) return sendResponse(false);
       scanned[winId] = { state: "running", tabId };
       chrome.storage.session.set({ scanned }).then(() => sendResponse(prev ? "resume" : true));
+      if (!prev && tabId != null) {
+        closeOldListTabs(tabId).then((n) => { if (n) call(`/log?profile=${q(msg.profile)}&msg=${q(`closed ${n} old chat-list tab(s) left by earlier openings`)}`); });
+      }
     });
     return true; // async answer
   }
