@@ -235,7 +235,9 @@
   function inLoadFailBox(el) {
     if (actionName(el) !== "try again") return false;
     let p = el.parentElement;
-    for (let i = 1; i <= 4 && p && p !== document.body; i++, p = p.parentElement) {
+    // 3.40 (real 3.39 log: the DIAG line showed "this response didn't load. try again" and it was not pressed): the words sit more than
+    // 4 levels above the button. Now 10, the same depth the DIAG line reads; the 200-character limit still keeps it to the small box.
+    for (let i = 1; i <= 10 && p && p !== document.body; i++, p = p.parentElement) {
       const t = barText(p, el);
       if (t.length > 200) return false; // bigger than the small box
       if (/this response didn['\u2019]t load|can['\u2019]t reach claude/.test(t)) return true; // 3.34: second box, real log 2026-12-25
