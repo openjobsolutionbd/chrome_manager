@@ -113,7 +113,10 @@
     /^you hit your .{0,20}limit.{0,80}?(resets?|return).{0,40}?\d/i,
     /^usage limit reached\.?$/i,
   ];
-  const CHAT_TEXT = '[data-testid="user-message"], .font-claude-response, .font-claude-message, [data-is-streaming], pre, code, textarea, [contenteditable="true"]';
+  const CHAT_TEXT = '[data-testid="user-message"], .font-claude-response, .font-claude-message, [data-is-streaming], pre, code, textarea, [contenteditable="true"], a[href^="/chat/"]';
+  // 3.41 (found by reading the code, reproduced in a fake page): a chat's NAME in the sidebar / chat list ("Usage limit reached ...")
+  // was taken as the real banner and closed Chrome. A link to a chat, and a box around it, is never the banner and never the Continue button.
+  const CHAT_LINK = 'a[href^="/chat/"]';
   let lastBannerScan = 0, lastBanner = null, ignoredLogged = 0, ignoredLast = 0, notBannerSince = 0;
   // 3.30: how often the page may be read for the limit (they also cap the load on the PC)
   const READ_GAP_MS = 250; // was 500
@@ -126,7 +129,7 @@
       const t = clean(raw);
       const re = LIMIT_BANNER.find((r) => r.test(t));
       // 3.13: the match ends at the first digit of the time; 30 more characters are kept so launcher.py can read the whole reset time ("... until 2:30 PM")
-      if (re && shown(el) && !el.closest(CHAT_TEXT)) return t.slice(0, t.match(re)[0].length + 30).slice(0, 150);
+      if (re && shown(el) && !el.closest(CHAT_TEXT) && !el.querySelector(CHAT_LINK)) return t.slice(0, t.match(re)[0].length + 30).slice(0, 150);
     }
     return null;
   }
@@ -222,7 +225,7 @@
   }
   function actionButtons() {
     return [...document.querySelectorAll("button,[role='button'],a,input[type='button'],input[type='submit']")].filter(
-      (e) => shown(e) && !e.disabled && e.getAttribute("aria-disabled") !== "true"
+      (e) => !e.matches(CHAT_LINK) && shown(e) && !e.disabled && e.getAttribute("aria-disabled") !== "true"
     );
   }
   // 3.32 (owner's screenshot): the box "This response didn't load" has its own "Try again" and no limit words.

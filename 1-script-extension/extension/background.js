@@ -16,7 +16,7 @@ async function call(path) {
 // this feature in) the reload button still has to be pressed by hand once per profile.
 // 3.38: the version of THIS script. Real 3.37 log: the folder held the new files and the manifest said 3.37, but Chrome still ran an
 // older background script in some profiles (it kept the copy it had). CI checks that this equals manifest.json.
-const CODE_VERSION = "3.40";
+const CODE_VERSION = "3.41";
 const SELFCHECK_IDLE_MS = 120 * 1000;     // no walk activity for this long = safe to reload
 const SELFCHECK_MAX_RELOADS = 3;          // per SELFCHECK_WINDOW_MS
 const SELFCHECK_WINDOW_MS = 30 * 60 * 1000;
@@ -185,6 +185,9 @@ try {
   chrome.tabs.onRemoved.addListener((id) => { if (pingWatch && pingWatch.firstTabId === id) stopPingWatch(); });
 } catch (e) {}
 
+// 3.41 (real 3.39 log: "first tab (chat list) closed" written twice): the last walk ping and the 1-second ping can both be answered "finished"
+const closingTabs = new Set();
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const winId = sender.tab && sender.tab.windowId;
 
@@ -264,7 +267,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     call(`/ping?profile=${q(msg.profile)}&run=${q(msg.run)}&done=${msg.done ? 1 : 0}&status=${q(msg.status)}`).then(async (reply) => {
       // 3.1: launcher.py says "finished" after a normal finish: the first (list) tab is no longer needed, so only the chat tabs stay.
       // Only when the walk opened chat tabs and there is another tab in the window (closing the last tab would close the window).
-      if (reply !== "finished" || !msg.closeMe || tabId == null) return;
+      if (reply !== "finished" || !msg.closeMe || tabId == null || closingTabs.has(tabId)) return;
+      closingTabs.add(tabId);
       try {
         const tabs = await chrome.tabs.query({ windowId: tabWin });
         if (tabs.length > 1) {
@@ -274,8 +278,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           try { where = new URL(sender.tab.url).pathname; } catch (e) {}
           await chrome.tabs.remove(tabId);
           call(`/log?profile=${q(msg.profile)}&msg=${q(`first tab (chat list) closed (page ${where}, ${tabs.length - 1} tab(s) left); the chat tabs stay open`)}`);
-        }
-      } catch (e) {}
+        } else closingTabs.delete(tabId); // nothing closed: a later ping may try again
+      } catch (e) {
+        closingTabs.delete(tabId);
+      }
     });
     return;
   }
