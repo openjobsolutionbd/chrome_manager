@@ -16,7 +16,7 @@ async function call(path) {
 // this feature in) the reload button still has to be pressed by hand once per profile.
 // 3.38: the version of THIS script. Real 3.37 log: the folder held the new files and the manifest said 3.37, but Chrome still ran an
 // older background script in some profiles (it kept the copy it had). CI checks that this equals manifest.json.
-const CODE_VERSION = "3.41";
+const CODE_VERSION = "3.42";
 const SELFCHECK_IDLE_MS = 120 * 1000;     // no walk activity for this long = safe to reload
 const SELFCHECK_MAX_RELOADS = 3;          // per SELFCHECK_WINDOW_MS
 const SELFCHECK_WINDOW_MS = 30 * 60 * 1000;
@@ -53,6 +53,12 @@ try {
       const busy = new Set(await busyWindows());
       const tabs = await chrome.tabs.query({ url: "https://claude.ai/chat/*" });
       for (const t of tabs) if (!busy.has(t.windowId)) chrome.tabs.reload(t.id).catch(() => {});
+      // 3.42 (real 3.41 log: an old background script reloaded the extension 2 s after Profile 4's window opened; its chat-list tab was
+      // left with a dead script and the profile did not answer): a launcher tab (#cm=) in a window with NO chat tab has not walked yet, so
+      // it is loaded again. Nothing can be typed on that page, so a focused window does not matter.
+      const lists = await chrome.tabs.query({ url: ["https://claude.ai/chats*", "https://claude.ai/recents*"] });
+      const withChats = new Set(tabs.map((t) => t.windowId));
+      for (const t of lists) if (/[#&]cm=/.test(t.url || "") && !withChats.has(t.windowId)) chrome.tabs.reload(t.id).catch(() => {});
     } catch (e) {}
   });
 } catch (e) {}
@@ -264,7 +270,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.done) stopPingWatch(); // 3.21: the walk is over, nothing to watch
     // 2.9: launcher.py never says "close" any more. A profile is closed only by the limit message (above).
     const tabId = sender.tab && sender.tab.id, tabWin = sender.tab && sender.tab.windowId;
-    call(`/ping?profile=${q(msg.profile)}&run=${q(msg.run)}&done=${msg.done ? 1 : 0}&status=${q(msg.status)}`).then(async (reply) => {
+    call(`/ping?profile=${q(msg.profile)}&run=${q(msg.run)}&done=${msg.done ? 1 : 0}&status=${q(msg.status)}&bg=${CODE_VERSION}`).then(async (reply) => {
       // 3.1: launcher.py says "finished" after a normal finish: the first (list) tab is no longer needed, so only the chat tabs stay.
       // Only when the walk opened chat tabs and there is another tab in the window (closing the last tab would close the window).
       if (reply !== "finished" || !msg.closeMe || tabId == null || closingTabs.has(tabId)) return;
