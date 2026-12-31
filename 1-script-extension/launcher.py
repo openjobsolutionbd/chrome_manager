@@ -1,4 +1,4 @@
-# launcher.py (v3.41)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
+# launcher.py (v3.42)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
+VERSION = "3.42"  # the extension's background script sends its own number with each ping; a different one is written to the log
 # ---------------- settings ----------------
 BATCH_SIZE = 1             # profiles opened together. 3.18 (owner, 2026-12-13): ONE profile, checked fast, then the next (was 3)
 WAIT_AFTER_CLICKS = 0      # all chats / Continue clicks finished -> wait this many seconds -> profile counts as done and the next one may start (2.9: the profile is NOT closed; 3.18: 2 -> 0, owner: no waiting)
@@ -46,6 +47,7 @@ PROBLEM_MARKERS = (        # 3.20: a log line that contains one of these also go
     "FINISHED", "CHECK these profiles", "left open without a proper finish",  # the launcher's own summary of a run
     "will be opened again", "opened again after the limit reset",  # reset plan and its result
     "ping silent",  # 3.21: the extension's diagnosis line when the first tab stops pinging
+    "OLD background.js",  # 3.42: a profile whose extension still runs an older background script
     "owner kept working",  # 3.22: a profile was opened although the owner was still typing (IDLE_MAX_WAIT_SECONDS passed)
 )
 LOG_KEEP_DAYS = 3          # 2.8: at every start, log lines older than this many days are deleted
@@ -520,9 +522,10 @@ class Handler(BaseHTTPRequestHandler):
                     s["old_tab_logged"] = True
                     log(p, "DIAG: the new window has not answered for 60 s, but a tab from an earlier opening does (ignored)")
             elif s and u.path == "/ping":
-                if not (q.get("run") or [""])[0] and p not in old_ping_warned:
+                bg = (q.get("bg") or [""])[0]
+                if bg != VERSION and p not in old_ping_warned:
                     old_ping_warned.add(p)
-                    log(p, "OLD background.js is running in this profile (no opening number) - if this line still shows in the next run, press the reload button of the extension in this profile")
+                    log(p, f"OLD background.js is running in this profile ({'v' + bg if bg else 'older than v3.42'}, launcher v{VERSION}) - if this line still shows in the next run, press the reload button of the extension in this profile")
                 now = time.time()
                 s["last_ping"] = now  # 3.7: for the silence check in the batch loop
                 if s["finished"] and s["result"] == "no extension" and p in current_batch:
@@ -1202,7 +1205,7 @@ def main():
     trim_log()
     with _diary_lock:
         trim_problems()  # 3.20 (under the diary lock: the server thread may already be logging)
-    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v3.41 started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
+    _start = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [-] ===== launcher v{VERSION} started (BATCH_SIZE={BATCH_SIZE}, RAM {RAM_LIMIT_PERCENT}%, CPU {CPU_LIMIT_PERCENT}%) ====="
     diary(_start, _start, force=True)  # 3.20: marks where each run begins in problems.log
     chrome = find_chrome()
     remaining = find_profiles()

@@ -153,6 +153,18 @@
     lastLimitLine = readLimitLine();
     return lastLimitLine;
   }
+  // 3.42 (real logs 3.39 and 3.41: Profile 28 "Usage limit reached" ignored, cause unknown): say where the words sit, to tell a missed
+  // banner from words inside a chat. The text of chats and chat names is never written.
+  function whereIs(re) {
+    try {
+      const has = (e) => re.test(clean(e.textContent));
+      const hits = [...document.body.querySelectorAll("*")].filter((e) => shown(e) && has(e) && ![...e.children].some(has));
+      return hits.slice(0, 2).map((e) => e.closest(CHAT_TEXT) ? "inside chat text or a chat name"
+        : `<${e.tagName.toLowerCase()}> "${barText(e, e).slice(0, 80)}" inside "${barText(e.parentElement, e).slice(0, 100)}"`).join(" | ") || "no single element";
+    } catch (e) {
+      return "?";
+    }
+  }
   function readLimitLine() {
     const text = clean(document.body.innerText);
     const re = LIMIT_ANY.find((r) => r.test(text));
@@ -170,7 +182,7 @@
       if (!lastBanner && now - notBannerSince >= 2000 && ignoredLogged < 3 && now - ignoredLast > 30000) {
         ignoredLogged++;
         ignoredLast = now;
-        log("limit-like text seen but it is not a banner (inside a chat?), ignored: " + text.match(re)[0].slice(0, 100));
+        log("limit-like text seen but it is not a banner (inside a chat?), ignored: " + text.match(re)[0].slice(0, 100) + " [where: " + whereIs(re) + "]");
       }
     }
     // no banner yet: the next tick reads again, even if the page does not change any more
