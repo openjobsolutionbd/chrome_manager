@@ -1,3 +1,6 @@
+// 3.43 (real 3.42 log: 32 of 33 profiles ran an old background.js although the new files were in the folder): Chrome keeps the saved copy of
+// this script for an unpacked extension, also after a restart and a higher version number. A NEW FILE NAME makes it read the script again
+// (tested in Chrome 158). That is why this file is now worker.js. Copies older than 3.38 could not notice this by themselves.
 const BASE = "http://127.0.0.1:8765";
 
 async function call(path) {
@@ -16,7 +19,7 @@ async function call(path) {
 // this feature in) the reload button still has to be pressed by hand once per profile.
 // 3.38: the version of THIS script. Real 3.37 log: the folder held the new files and the manifest said 3.37, but Chrome still ran an
 // older background script in some profiles (it kept the copy it had). CI checks that this equals manifest.json.
-const CODE_VERSION = "3.42";
+const CODE_VERSION = "3.43";
 const SELFCHECK_IDLE_MS = 120 * 1000;     // no walk activity for this long = safe to reload
 const SELFCHECK_MAX_RELOADS = 3;          // per SELFCHECK_WINDOW_MS
 const SELFCHECK_WINDOW_MS = 30 * 60 * 1000;

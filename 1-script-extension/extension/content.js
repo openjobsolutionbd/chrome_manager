@@ -44,7 +44,7 @@
       chrome.runtime.sendMessage(m).catch(() => {});
     } catch (e) {}
   };
-  // like send, but gives back the answer of background.js (null if there is none)
+  // like send, but gives back the answer of worker.js (null if there is none)
   const ask = (m) => {
     try {
       return chrome.runtime.sendMessage(m).catch(() => null);
@@ -72,7 +72,7 @@
 
   // ---------- 3.3: the owner is using this window ----------
   // Only real input counts (isTrusted): the clicks of this extension are script events and are ignored.
-  // background.js uses this for stillness (no new tab in front of his tab, no re-maximizing) and to leave his windows alone when the extension reloads.
+  // worker.js uses this for stillness (no new tab in front of his tab, no re-maximizing) and to leave his windows alone when the extension reloads.
   // (3.13: it no longer protects a window from the limit close; the limit closes every window of the profile.)
   let lastUserSent = 0;
   const userActive = (e) => {
@@ -346,7 +346,7 @@
   }
 
   // ---------- tell launcher.py we are alive (a ping every second) ----------
-  // only the first tab pings: the chat tabs report to it through background.js
+  // only the first tab pings: the chat tabs report to it through worker.js
   if (PROFILE && !JOB) {
     // 3.12: Chrome can freeze a hidden tab; if it wakes up again, say so in the log (a frozen first tab sends no pings)
     document.addEventListener("resume", () => log("this first tab had been frozen by Chrome and woke up again"));
@@ -354,7 +354,7 @@
       // no waiting for the page to load: a slow page must not look like a missing extension
       for (;;) {
         // 3.1: closeMe = the walk finished fine and opened chat tabs: when launcher.py has counted this profile as finished,
-        // background.js closes THIS first tab only (the chat tabs stay). Never when something went wrong, never the last tab.
+        // worker.js closes THIS first tab only (the chat tabs stay). Never when something went wrong, never the last tab.
         send({ type: "ping", profile: PROFILE, run: RUN, done: walkDone, status: walkStatus, closeMe: walkDone && walkStatus === "ok" && openedChats > 0 && onListPage() });
         await sleep(1000); // 2.6: 2 s -> 1 s, so a "finished" answer reaches the first tab sooner (since 2.9 launcher.py never says "close")
       }
@@ -384,7 +384,11 @@
   async function waitListLoaded() {
     const t0 = Date.now();
     let last = -1, same = 0;
-    while (Date.now() - t0 < T.maxLoad) {
+    // 3.43: after the one reload wait less, so the whole wait stays under launcher.py's 5 minutes (before: 60 s + 300 s, so the profile
+    // was marked STUCK one minute before this could report "no chats")
+    let max = T.maxLoad;
+    try { if (sessionStorage.getItem("clc_list_reload") === (RUN || "1")) max = T.maxLoadReloaded; } catch (e) {}
+    while (Date.now() - t0 < max) {
       await sleep(500); // 3.18: 1000 -> 500 (same check, half the waiting: the list counts as loaded when the number of chats is the same 3 times in a row)
       if (!onListPage()) return; // 3.2: sent away from the list (for example to the login page): do not wait for chats that will never come
       const n = chatLinks().length;
@@ -420,6 +424,7 @@
     tabsAtOnce: 5,        // chats opened together (3.18 owner: speed; was 1 = one after another). The first is in front, the others in the background; since 3.3 the Chrome flags keep background tabs at full speed (real log 2026-12-12: hidden chat tabs loaded in 8-12 s and the watcher clicked in them)
     maxLoad: 300000,      // slow internet: wait up to this long for a page to load (2.4: 90 -> 300 s)
     listReload: 60000,    // 3.38: chat list still empty after this long: load the page again, once
+    maxLoadReloaded: 180000, // 3.43: ... and then wait at most this long for the list
     maxPage: 600000,      // slow internet: first page / "View all" / chat list may take this long (2.4: 60-90 -> 600 s)
     loadNoTitle: 20000,   // chat title never changed: accept the page as loaded after this long
     stableMs: 800,        // page text unchanged for this long (and readyState complete) = chat loaded (3.18: 1500 -> 800)
@@ -433,7 +438,7 @@
 
   async function walk() {
     walking = true;
-    send({ type: "background" }); // 3.3: the window goes to the background (was: maximized); background.js decides
+    send({ type: "background" }); // 3.3: the window goes to the background (was: maximized); worker.js decides
     // 3.12: how this page came to be (real log 2026-12-12: the chat list page was "reloaded in the middle of the walk" for no known reason)
     let how = "?";
     try { how = (performance.getEntriesByType("navigation")[0] || {}).type || "?"; } catch (e) {}
@@ -556,7 +561,10 @@
   } else if (FROM_LAUNCHER && (location.pathname === "/new" || location.pathname === "/" || onListPage())) {
     // 3.3: a walk starts only in the tab launcher.py opened (address/sessionStorage carries #cm=). A claude.ai page the
     // owner opens by hand (/new, /, chat list) never starts a walk, so it cannot disturb the work he is doing
-    chrome.runtime.sendMessage({ type: "shouldScan", profile: PROFILE }, (yes) => {
+    // 3.43: right after new files are copied, the page can be ready a few seconds BEFORE the background script is. No answer then does NOT
+    // mean "this window already did its walk": ask again (up to 60 times, half a second apart).
+    const askScan = (tries) => chrome.runtime.sendMessage({ type: "shouldScan", profile: PROFILE }, (yes) => {
+      if (chrome.runtime.lastError && yes === undefined && tries < 60) return void setTimeout(() => askScan(tries + 1), 500);
       if (yes && yes === "resume") log("page was reloaded in the middle of the walk - starting the walk again (finished chats show no Continue button)");
       if (yes)
         walk()
@@ -580,6 +588,7 @@
         walkDone = true;
       }
     });
+    askScan(0);
   } else {
     walkStatus = "not-started: page is " + location.pathname + " (not logged in?)";
     walkDone = true;
