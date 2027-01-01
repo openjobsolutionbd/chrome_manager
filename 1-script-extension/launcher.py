@@ -1,4 +1,4 @@
-# launcher.py (v3.43)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
+# launcher.py (v3.44)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
-VERSION = "3.43"  # the extension's background script sends its own number with each ping; a different one is written to the log
+VERSION = "3.44"  # the extension's background script sends its own number with each ping; a different one is written to the log
 # ---------------- settings ----------------
 BATCH_SIZE = 1             # profiles opened together. 3.18 (owner, 2026-12-13): ONE profile, checked fast, then the next (was 3)
 WAIT_AFTER_CLICKS = 0      # all chats / Continue clicks finished -> wait this many seconds -> profile counts as done and the next one may start (2.9: the profile is NOT closed; 3.18: 2 -> 0, owner: no waiting)

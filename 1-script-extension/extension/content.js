@@ -247,15 +247,19 @@
   const LOAD_RETRY_WINDOW_MS = 600000;
   let loadRetries = []; // times of the recent presses
   const mayRetryLoad = () => (loadRetries = loadRetries.filter((t) => Date.now() - t < LOAD_RETRY_WINDOW_MS)).length < LOAD_RETRY_MAX;
+  // 3.44 (owner's screenshot 2027-01-01): the box "This response ended early." has its own "Continue" and no limit words either.
+  // Same limit: at most LOAD_RETRY_MAX presses in 10 minutes.
+  const OWN_BOXES = { "try again": /this response didn['\u2019]t load|can['\u2019]t reach claude/, continue: /this response ended early/ };
   function inLoadFailBox(el) {
-    if (actionName(el) !== "try again") return false;
+    const words = OWN_BOXES[actionName(el)];
+    if (!words) return false;
     let p = el.parentElement;
     // 3.40 (real 3.39 log: the DIAG line showed "this response didn't load. try again" and it was not pressed): the words sit more than
     // 4 levels above the button. Now 10, the same depth the DIAG line reads; the 200-character limit still keeps it to the small box.
     for (let i = 1; i <= 10 && p && p !== document.body; i++, p = p.parentElement) {
       const t = barText(p, el);
       if (t.length > 200) return false; // bigger than the small box
-      if (/this response didn['\u2019]t load|can['\u2019]t reach claude/.test(t)) return true; // 3.34: second box, real log 2026-12-25
+      if (words.test(t)) return true; // 3.34: "can't reach" added, real log 2026-12-25
     }
     return false;
   }
