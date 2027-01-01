@@ -33,7 +33,7 @@ chrome_manager/
 │   ├── launcher.bat
 │   └── extension/
 │       ├── manifest.json
-│       ├── background.js
+│       ├── worker.js
 │       └── content.js
 ├── 2-ten-profile-limit/
 │   ├── README.md

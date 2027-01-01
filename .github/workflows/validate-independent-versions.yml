@@ -66,12 +66,13 @@ jobs:
               assert version in readme and version in changelog, (folder, "docs mismatch")
 
           launcher = (root / "1-script-extension" / "launcher.py").read_text(encoding="utf-8")
-          assert launcher.startswith("# launcher.py (v3.42)")
+          assert launcher.startswith("# launcher.py (v3.43)")
           manifest = json.loads((root / "1-script-extension" / "extension" / "manifest.json").read_text(encoding="utf-8"))
-          assert manifest["version"] == "3.42"
-          background = (root / "1-script-extension" / "extension" / "background.js").read_text(encoding="utf-8")
-          assert 'const CODE_VERSION = "3.42";' in background
-          assert "v3.42" in (root / "1-script-extension" / "README.md").read_text(encoding="utf-8").splitlines()[0]
+          assert manifest["version"] == "3.43"
+          assert (root / "1-script-extension" / "extension" / manifest["background"]["service_worker"]).is_file()
+          background = (root / "1-script-extension" / "extension" / "worker.js").read_text(encoding="utf-8")
+          assert 'const CODE_VERSION = "3.43";' in background
+          assert "v3.43" in (root / "1-script-extension" / "README.md").read_text(encoding="utf-8").splitlines()[0]
 
           section2 = (root / "2-ten-profile-limit" / "Chrome_Opener.py").read_text(encoding="utf-8")
           assert re.search(r"^BATCH_SIZE = 10\b", section2, re.M)
