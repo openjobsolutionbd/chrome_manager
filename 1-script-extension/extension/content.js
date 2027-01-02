@@ -136,10 +136,10 @@
       if (!raw || raw.length > 300) continue;
       let t = clean(raw);
       const re = LIMIT_BANNER.find((r) => r.test(t));
-      // 3.13: the match ends at the first digit of the time; 30 more characters are kept so launcher.py can read the whole reset time ("... until 2:30 PM")
+      // 3.13: the match ends at the first digit of the time; 60 more characters are kept so launcher.py can read the whole reset time ("... until 2:30 PM")
       if (!re || !shown(el) || el.closest(CHAT_TEXT) || el.querySelector(CHAT_LINK)) continue;
       if (el.querySelector(CHAT_TEXT)) t = ownText(el);
-      if (re.test(t)) return t.slice(0, t.match(re)[0].length + 30).slice(0, 150);
+      if (re.test(t)) return t.slice(0, t.match(re)[0].length + 60).slice(0, 220); // 3.47: was +30 / 150: a long notice lost its reset time
     }
     return null;
   }
@@ -325,7 +325,7 @@
     limitSent = true;
     limitSentAt = Date.now();
     // only a tab opened by launcher.py (it has a profile name) may close Chrome
-    if (PROFILE) send({ type: "limit", profile: PROFILE, line: line.slice(0, 120) });
+    if (PROFILE) send({ type: "limit", profile: PROFILE, line: line.slice(0, 220) }); // 3.47: was 120
   }
 
   // ---------- always-on watcher (limit -> close; hand-opened chats -> Continue) ----------

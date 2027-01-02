@@ -66,15 +66,15 @@ jobs:
               assert version in readme and version in changelog, (folder, "docs mismatch")
 
           launcher = (root / "1-script-extension" / "launcher.py").read_text(encoding="utf-8")
-          assert launcher.startswith("# launcher.py (v3.46)")
+          assert launcher.startswith("# launcher.py (v3.47)")
           manifest = json.loads((root / "1-script-extension" / "extension" / "manifest.json").read_text(encoding="utf-8"))
-          assert manifest["version"] == "3.46"
+          assert manifest["version"] == "3.47"
           # Chrome keeps the old copy of a background script whose file name did not change, so the name carries the version
           worker = manifest["background"]["service_worker"]
           assert worker == f"worker-{manifest['version']}.js", worker
           background = (root / "1-script-extension" / "extension" / worker).read_text(encoding="utf-8")
           assert f'const CODE_VERSION = "{manifest["version"]}";' in background
-          assert "v3.46" in (root / "1-script-extension" / "README.md").read_text(encoding="utf-8").splitlines()[0]
+          assert "v3.47" in (root / "1-script-extension" / "README.md").read_text(encoding="utf-8").splitlines()[0]
 
           section2 = (root / "2-ten-profile-limit" / "Chrome_Opener.py").read_text(encoding="utf-8")
           assert re.search(r"^BATCH_SIZE = 10\b", section2, re.M)
