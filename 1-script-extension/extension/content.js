@@ -44,7 +44,7 @@
       chrome.runtime.sendMessage(m).catch(() => {});
     } catch (e) {}
   };
-  // like send, but gives back the answer of worker.js (null if there is none)
+  // like send, but gives back the answer of the background script (null if there is none)
   const ask = (m) => {
     try {
       return chrome.runtime.sendMessage(m).catch(() => null);
@@ -72,7 +72,7 @@
 
   // ---------- 3.3: the owner is using this window ----------
   // Only real input counts (isTrusted): the clicks of this extension are script events and are ignored.
-  // worker.js uses this for stillness (no new tab in front of his tab, no re-maximizing) and to leave his windows alone when the extension reloads.
+  // the background script uses this for stillness (no new tab in front of his tab, no re-maximizing) and to leave his windows alone when the extension reloads.
   // (3.13: it no longer protects a window from the limit close; the limit closes every window of the profile.)
   let lastUserSent = 0;
   const userActive = (e) => {
@@ -366,7 +366,7 @@
   }
 
   // ---------- tell launcher.py we are alive (a ping every second) ----------
-  // only the first tab pings: the chat tabs report to it through worker.js
+  // only the first tab pings: the chat tabs report to it through the background script
   if (PROFILE && !JOB) {
     // 3.12: Chrome can freeze a hidden tab; if it wakes up again, say so in the log (a frozen first tab sends no pings)
     document.addEventListener("resume", () => log("this first tab had been frozen by Chrome and woke up again"));
@@ -374,7 +374,7 @@
       // no waiting for the page to load: a slow page must not look like a missing extension
       for (;;) {
         // 3.1: closeMe = the walk finished fine and opened chat tabs: when launcher.py has counted this profile as finished,
-        // worker.js closes THIS first tab only (the chat tabs stay). Never when something went wrong, never the last tab.
+        // the background script closes THIS first tab only (the chat tabs stay). Never when something went wrong, never the last tab.
         send({ type: "ping", profile: PROFILE, run: RUN, done: walkDone, status: walkStatus, closeMe: walkDone && walkStatus === "ok" && openedChats > 0 && onListPage() });
         await sleep(1000); // 2.6: 2 s -> 1 s, so a "finished" answer reaches the first tab sooner (since 2.9 launcher.py never says "close")
       }
@@ -458,7 +458,7 @@
 
   async function walk() {
     walking = true;
-    send({ type: "background" }); // 3.3: the window goes to the background (was: maximized); worker.js decides
+    send({ type: "background" }); // 3.3: the window goes to the background (was: maximized); the background script decides
     // 3.12: how this page came to be (real log 2026-12-12: the chat list page was "reloaded in the middle of the walk" for no known reason)
     let how = "?";
     try { how = (performance.getEntriesByType("navigation")[0] || {}).type || "?"; } catch (e) {}
