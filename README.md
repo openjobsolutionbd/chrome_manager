@@ -6,7 +6,7 @@
 
 | # | Version | কী করে | Current version |
 |---|---|---|---|
-| ১ | [Script + Browser Extension](1-script-extension/README.md) | একটা একটা করে profile, chat Continue/Try again, শুরুতে আগের Chrome বন্ধ, claude.ai/chats থেকে শুরু, limit হলেই শুধু Chrome close; না হলে খোলা থাকে | Script/Launcher **3.34** · Extension **3.34** |
+| ১ | [Script + Browser Extension](1-script-extension/README.md) | একটা একটা করে profile, chat Continue/Try again, শুরুতে আগের Chrome বন্ধ, claude.ai/chats থেকে শুরু, limit হলেই শুধু Chrome close; না হলে খোলা থাকে | Script/Launcher **3.45** · Extension **3.45** |
 | ২ | [10 Profile + Limit](2-ten-profile-limit/README.md) | ১০টি profile এক batch-এ, batch শেষ হলে পরের batch, limit detection | Script **1.2.0** |
 | ৩ | [Auto Continue + Limit](3-auto-continue-limit/README.md) | এক profile করে, chat scan, Continue/Try again, limit ও reset memory | Script **3.0.2** |
 | ৪ | [Display / Pixel Safe](4-display-pixel-safe/README.md) | UIA structural matching; pixel/monitor geometry দিয়ে target বাছাই নয় | Script **4.1.4** |
@@ -65,7 +65,7 @@ chrome_manager/
 - Section 1-এর Script/Launcher version এবং Extension manifest version সবসময় একই নম্বর থাকবে (মালিকের সিদ্ধান্ত, ২০২৬-১২-০৬; ২.০ থেকে); দুটোই একসাথে বদলাতে হবে।
 - Section 2/3/4-এ Chrome_Opener.py-এর TOOLKIT_VERSION ওই folder-এর Script version।
 - প্রতিটি section-এর README.md, CHANGELOG.md, NOTES.md, VERSION.md এবং এই root version table একই release state দেখাবে।
-- Runtime ব্যক্তিগত files (activity_log.txt, profile_state.json, report.txt, launcher.log) commit করা যাবে না। একমাত্র ব্যতিক্রম: মালিকের নির্দেশে `1-script-extension/launcher.log` রিপোতে থাকে।
+- Runtime ব্যক্তিগত files (activity_log.txt, profile_state.json, report.txt, launcher.log) commit করা যাবে না।
 
 ## নোট
 সবার জন্য development/maintenance rules: [NOTES.md](NOTES.md)। প্রতিটি version-এর নিজস্ব NOTES.md-এ ওই version-এর detail ও test status আছে.

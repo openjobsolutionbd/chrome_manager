@@ -122,14 +122,24 @@
   const READ_GAP_MS = 250; // was 500
   const SCAN_GAP_MS = 500; // the full banner search (was 4000: a real banner could wait that long)
   const SETTLE_MS = 6000; // limit words seen but no banner yet (still fading in?): look again for this long after the last page change
+  // 3.45 (reproduced on a fake page): a plain box AROUND a chat message or the typing box starts with the same words as that message,
+  // so its text was taken as the banner and closed Chrome. Such a box counts only if the words are there without the chat text too.
+  function ownText(el) {
+    let s = "";
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) if (!n.parentElement.closest(CHAT_TEXT)) s += n.nodeValue;
+    return clean(s);
+  }
   function findBanner() {
     for (const el of document.body.querySelectorAll("*")) {
       const raw = el.textContent;
       if (!raw || raw.length > 300) continue;
-      const t = clean(raw);
+      let t = clean(raw);
       const re = LIMIT_BANNER.find((r) => r.test(t));
       // 3.13: the match ends at the first digit of the time; 30 more characters are kept so launcher.py can read the whole reset time ("... until 2:30 PM")
-      if (re && shown(el) && !el.closest(CHAT_TEXT) && !el.querySelector(CHAT_LINK)) return t.slice(0, t.match(re)[0].length + 30).slice(0, 150);
+      if (!re || !shown(el) || el.closest(CHAT_TEXT) || el.querySelector(CHAT_LINK)) continue;
+      if (el.querySelector(CHAT_TEXT)) t = ownText(el);
+      if (re.test(t)) return t.slice(0, t.match(re)[0].length + 30).slice(0, 150);
     }
     return null;
   }
@@ -189,7 +199,13 @@
     if (!lastBanner && now - lastChange < SETTLE_MS) pageDirty = true;
     return lastBanner;
   }
-  const limitShown = () => !!limitLine();
+  // 3.45 (reproduced): the walk / chat job often saw the limit before the watcher did and said "done" first; launcher.py then wrote
+  // "no limit" and forgot how often this profile had been re-opened. So whoever sees the limit reports it at once.
+  const limitShown = () => {
+    const line = limitLine();
+    if (line) reportLimit(line);
+    return !!line;
+  };
 
   // ---------- Continue / Try again button ----------
   function visible(el) {

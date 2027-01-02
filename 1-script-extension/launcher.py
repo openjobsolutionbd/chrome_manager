@@ -1,13 +1,13 @@
-# launcher.py (v3.44)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
+# launcher.py (v3.45)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
-import os, sys, re, json, time, subprocess, threading, socket
+import os, sys, re, json, time, subprocess, threading, socket, queue
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
-VERSION = "3.44"  # the extension's background script sends its own number with each ping; a different one is written to the log
+VERSION = "3.45"  # the extension's background script sends its own number with each ping; a different one is written to the log
 # ---------------- settings ----------------
 BATCH_SIZE = 1             # profiles opened together. 3.18 (owner, 2026-12-13): ONE profile, checked fast, then the next (was 3)
 WAIT_AFTER_CLICKS = 0      # all chats / Continue clicks finished -> wait this many seconds -> profile counts as done and the next one may start (2.9: the profile is NOT closed; 3.18: 2 -> 0, owner: no waiting)
@@ -99,15 +99,40 @@ reset_due = {}          # 3.13: profile -> {"at": when to open it again, "tries"
 lock = threading.Lock()
 
 
+# 3.45: on Windows a click inside the black window can start "Select" mode, and then every print() waits until a key is pressed:
+# the whole launcher stood still. So the window is written by its own thread; launcher.log is written first and never waits.
+_console = queue.Queue()
+
+
+def _console_writer():
+    while True:
+        line = _console.get()
+        try:
+            print(line, flush=True)
+        except Exception:
+            pass
+        _console.task_done()
+
+
+threading.Thread(target=_console_writer, daemon=True).start()
+
+
+def console_drain(seconds=3):
+    """Before the program ends: give the window a moment to show the last lines."""
+    end = time.time() + seconds
+    while _console.unfinished_tasks and time.time() < end:
+        time.sleep(0.05)
+
+
 def log(p, msg):
     line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [{p or '-'}] {msg}"
-    print(line)
     try:
         with open(LOG_FILE, "a", encoding="utf-8") as f:
             f.write(line + "\n")
     except OSError:
         pass
     diary(line, msg)
+    _console.put(line)
 
 
 def problem_path():
@@ -254,6 +279,8 @@ def parse_reset(text, now):
                 return None
             if when < now - timedelta(days=180):
                 when = when.replace(year=when.year + 1)
+            elif when > now + timedelta(days=180):
+                when = when.replace(year=when.year - 1)  # 3.45: "Dec 31" read on 1 January was planned a whole year ahead
         elif day == "tomorrow":
             when += timedelta(days=1)
         elif day:
@@ -550,10 +577,12 @@ class Handler(BaseHTTPRequestHandler):
                     if done and s.get("done_at") is None:
                         s["done_at"] = now
                         s["status"] = (q.get("status") or [""])[0]
-                    if s.get("done_at") and now - s["done_at"] >= WAIT_AFTER_CLICKS:  # 3.18: too long without finishing = "stuck", decided by the batch loop (before it was wrongly counted as "open" here)
+                    # 3.18: too long without finishing = "stuck", decided by the batch loop (before it was wrongly counted as "open" here)
+                    # 3.45: "done, status limit" is not a normal finish: the /limit report decides it (never came -> silent -> opened again)
+                    if s.get("done_at") and now - s["done_at"] >= WAIT_AFTER_CLICKS and s.get("status") != "limit":
                         s["finished"] = True
                         status = s.get("status") or ""
-                        if status in ("", "ok", "limit"):
+                        if status in ("", "ok"):
                             s["result"] = "open"
                             log(p, "no limit -> profile stays OPEN, next batch may start")
                             e = reset_due.get(p)
@@ -1350,6 +1379,7 @@ def main():
                 last_trim = time.time()
                 trim_log()
         if not pending and not STAY_ALIVE_AFTER_FINISH:
+            console_drain()
             break
         if time.time() - last_note >= 600:
             last_note = time.time()
