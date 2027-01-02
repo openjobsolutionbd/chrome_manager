@@ -1,4 +1,4 @@
-# launcher.py (v3.46)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
+# launcher.py (v3.47)  -  opens Chrome profiles one after another (BATCH_SIZE = 1; 3 = old batches of 3); waits longer only when the internet is slow.
 # The extension (claude_limit_closer) does the clicking and closes a profile's Chrome ONLY when
 # the limit message shows (2.9: a profile that is not at the limit stays OPEN for the owner). This script opens profiles, keeps time, writes ONE
 # log file, and opens the next batch when the current batch is finished.
@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
-VERSION = "3.46"  # the extension's background script sends its own number with each ping; a different one is written to the log
+VERSION = "3.47"  # the extension's background script sends its own number with each ping; a different one is written to the log
 # ---------------- settings ----------------
 BATCH_SIZE = 1             # profiles opened together. 3.18 (owner, 2026-12-13): ONE profile, checked fast, then the next (was 3)
 WAIT_AFTER_CLICKS = 0      # all chats / Continue clicks finished -> wait this many seconds -> profile counts as done and the next one may start (2.9: the profile is NOT closed; 3.18: 2 -> 0, owner: no waiting)
@@ -238,10 +238,13 @@ _DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "su
 _MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 # keyword, then optional "tomorrow" / weekday / "Dec 12", then the time. No word boundary after am/pm on purpose: the real page text
 # has no space before the next word ("until 9:50 PMUpgrade...", 2026-12-12 log).
-_AT_TIME = re.compile(r"\b(?:until|at|returns?|resets?)\s+(?:(?:(tomorrow|" + "|".join(_DAYS) + r")|(" + "|".join(_MONTHS) + r")[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?)\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?\s*m)?")
+# 3.47: weekdays also in short form ("Thu"), "on Thursday", and weekday + date together ("Thursday, January 7 at ..."): these were read as TODAY.
+_WDAY = r"(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\b\.?"
+_MDAY = r"(" + "|".join(_MONTHS) + r")[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?"
+_AT_TIME = re.compile(r"\b(?:until|at|returns?|resets?)\s+(?:on\s+)?(?:(tomorrow)\s*,?\s*(?:at\s+)?)?(?:(" + _WDAY + r")\s*,?\s*(?:at\s+)?)?(?:" + _MDAY + r"\s*,?\s*(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?\s*m)?")
 # 3.27: the weekly-limit text puts the date AFTER the time: "It resets at 9:00 AM on Dec 24, or you can upgrade" (real log 2026-12-19: it was read as "today 9:00 AM"
 # and the profile was re-opened a few days too early, again and again). Read only right behind the time, only with "on".
-_ON_DATE = re.compile(r"^\s*,?\s*on\s+(?:(?:(" + "|".join(_MONTHS) + r")[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?)|(" + "|".join(_DAYS) + r"))\b")
+_ON_DATE = re.compile(r"^\s*,?\s*on\s+(?=\w)(" + _WDAY + r")?\s*,?\s*(?:" + _MDAY + r")?")
 _IN_TIME = re.compile(r"\bin\s+(?:(\d+)\s*(?:hours?|hrs?|h)\b)?\s*(?:and\s+)?(?:(\d+)\s*(?:minutes?|mins?|m)\b)?")
 
 
@@ -258,13 +261,13 @@ def parse_reset(text, now):
         if not m:
             break
         pos = m.end()
-        day, mon, mday, hh, mm, ap = m.group(1), m.group(2), m.group(3), int(m.group(4)), m.group(5), m.group(6)
+        tom, wday, mon, mday, hh, mm, ap = m.group(1), m.group(2), m.group(3), m.group(4), int(m.group(5)), m.group(6), m.group(7)
         if not (ap or mm is not None):
             continue  # a bare number ("resets at 2") is not a time
-        if not (day or mon):
+        if not (tom or wday or mon):
             d = _ON_DATE.match(t[m.end():])  # 3.27: "... at 9:00 AM on Dec 24" / "... at 9:00 AM on Sunday"
             if d:
-                mon, mday, day = d.group(1), d.group(2), d.group(3)
+                wday, mon, mday = d.group(1), d.group(2), d.group(3)
         if ap:
             if not 1 <= hh <= 12:
                 return None
@@ -281,10 +284,10 @@ def parse_reset(text, now):
                 when = when.replace(year=when.year + 1)
             elif when > now + timedelta(days=180):
                 when = when.replace(year=when.year - 1)  # 3.45: "Dec 31" read on 1 January was planned a whole year ahead
-        elif day == "tomorrow":
+        elif tom:
             when += timedelta(days=1)
-        elif day:
-            ahead = (_DAYS.index(day) - now.weekday()) % 7
+        elif wday:
+            ahead = ([d[:3] for d in _DAYS].index(wday[:3]) - now.weekday()) % 7
             when += timedelta(days=ahead if ahead or when > now else 7)
         return when
     for m in _IN_TIME.finditer(t):
