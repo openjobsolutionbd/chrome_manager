@@ -19,7 +19,7 @@ async function call(path) {
 // this feature in) the reload button still has to be pressed by hand once per profile.
 // 3.38: the version of THIS script. Real 3.37 log: the folder held the new files and the manifest said 3.37, but Chrome still ran an
 // older background script in some profiles (it kept the copy it had). CI checks that this equals manifest.json.
-const CODE_VERSION = "3.44";
+const CODE_VERSION = "3.45";
 const SELFCHECK_IDLE_MS = 120 * 1000;     // no walk activity for this long = safe to reload
 const SELFCHECK_MAX_RELOADS = 3;          // per SELFCHECK_WINDOW_MS
 const SELFCHECK_WINDOW_MS = 30 * 60 * 1000;
@@ -86,7 +86,7 @@ const USER_BUSY_MS = 10 * 60 * 1000;
 const OWNER_QUIET_MS = 60 * 1000;
 async function ownerTypedRecently(winId) {
   try {
-    const u = (await chrome.storage.session.get("userAt")).userAt || {};
+    const u = (await chrome.storage.local.get("userAt")).userAt || {};
     return Date.now() - (u[winId] || 0) < OWNER_QUIET_MS;
   } catch (e) {
     return false;
@@ -126,7 +126,7 @@ async function closeOldListTabs(newTabId) {
 async function busyWindows() {
   const wins = await chrome.windows.getAll();
   let u = {};
-  try { u = (await chrome.storage.session.get("userAt")).userAt || {}; } catch (e) {}
+  try { u = (await chrome.storage.local.get("userAt")).userAt || {}; } catch (e) {}
   const now = Date.now();
   return wins.filter((w) => w.focused || now - (u[w.id] || 0) < USER_BUSY_MS).map((w) => w.id);
 }
@@ -233,10 +233,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   // 3.3: the owner clicked / typed / scrolled in a claude.ai tab of this window (real input only, content.js checks isTrusted)
   if (msg.type === "userActive" && winId != null) {
-    chrome.storage.session.get("userAt").then((d) => {
-      const userAt = d.userAt || {};
-      userAt[winId] = Date.now();
-      chrome.storage.session.set({ userAt });
+    // 3.45: storage.local, not storage.session: Chrome empties session storage when the extension reloads, so right after a
+    // self-reload the windows the owner had just used were reloaded too (an unsent message could be lost). Old entries are dropped.
+    chrome.storage.local.get("userAt").then((d) => {
+      const now = Date.now();
+      const userAt = Object.fromEntries(Object.entries(d.userAt || {}).filter(([, t]) => now - t < USER_BUSY_MS));
+      userAt[winId] = now;
+      chrome.storage.local.set({ userAt });
     }).catch(() => {});
     return;
   }
